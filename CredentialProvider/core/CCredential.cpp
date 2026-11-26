@@ -531,8 +531,13 @@ HRESULT CCredential::SetStringValue(__in DWORD dwFieldID, __in PCWSTR pwz)
 {
 	HRESULT hr = S_OK;
 
+	if (dwFieldID >= FID_NUM_FIELDS)
+	{
+		return E_INVALIDARG;
+	}
+
 	const CREDENTIAL_PROVIDER_FIELD_TYPE fieldType = _rgCredProvFieldDescriptors[dwFieldID].cpft;
-	if (dwFieldID < FID_NUM_FIELDS && (CPFT_EDIT_TEXT == fieldType || CPFT_PASSWORD_TEXT == fieldType))
+	if (CPFT_EDIT_TEXT == fieldType || CPFT_PASSWORD_TEXT == fieldType)
 	{
 		PWSTR* ppwszStored = &_rgFieldStrings[dwFieldID];
 		if (*ppwszStored != nullptr)

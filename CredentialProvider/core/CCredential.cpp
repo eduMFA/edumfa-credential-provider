@@ -137,7 +137,11 @@ HRESULT CCredential::Initialize(
 			wstrPassword = std::wstring(password);
 		}
 
-		CoTaskMemFree(pwzProtectedPassword);
+		if (pwzProtectedPassword != nullptr)
+		{
+			SecureZeroMemory(pwzProtectedPassword, (wcslen(pwzProtectedPassword) + 1) * sizeof(wchar_t));
+			CoTaskMemFree(pwzProtectedPassword);
+		}
 	}
 
 	EDUMFADebug(L"Username from provider: " + (wstrUsername.empty() ? L"empty" : wstrUsername));
@@ -531,7 +535,12 @@ HRESULT CCredential::SetStringValue(__in DWORD dwFieldID, __in PCWSTR pwz)
 	if (dwFieldID < FID_NUM_FIELDS && (CPFT_EDIT_TEXT == fieldType || CPFT_PASSWORD_TEXT == fieldType))
 	{
 		PWSTR* ppwszStored = &_rgFieldStrings[dwFieldID];
-		CoTaskMemFree(*ppwszStored);
+		if (*ppwszStored != nullptr)
+		{
+			// May hold a password
+			SecureZeroMemory(*ppwszStored, (wcslen(*ppwszStored) + 1) * sizeof(wchar_t));
+			CoTaskMemFree(*ppwszStored);
+		}
 		hr = SHStrDupW(pwz, ppwszStored);
 
 		if (dwFieldID == FID_USERNAME)

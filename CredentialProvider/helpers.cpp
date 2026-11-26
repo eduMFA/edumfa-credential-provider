@@ -531,7 +531,7 @@ HRESULT ProtectIfNecessaryAndCopyPassword(
 				hr = _ProtectAndCopyString(pwzPasswordCopy, ppwzProtectedPassword);
 			}
 
-			SecureZeroMemory(pwzPasswordCopy, sizeof(pwzPasswordCopy));
+			SecureZeroMemory(pwzPasswordCopy, (wcslen(pwzPasswordCopy) + 1) * sizeof(WCHAR));
 			CoTaskMemFree(pwzPasswordCopy);
 		}
 	}

@@ -446,12 +446,24 @@ HRESULT CProvider::GetCredentialAt(__in DWORD dwIndex, __deref_out ICredentialPr
 
 				NETSETUP_JOIN_STATUS join_status;
 
-				if (!NetGetJoinInformation(nullptr, &serializedDomain, &join_status) == NERR_Success
-					|| join_status == NetSetupUnjoined || join_status == NetSetupUnknownStatus)
+				if (NetGetJoinInformation(nullptr, &serializedDomain, &join_status) != NERR_Success)
 				{
 					serializedDomain = nullptr;
 				}
-				EDUMFADebug(L"Found domain: " + std::wstring(serializedDomain));
+				else if (join_status == NetSetupUnjoined || join_status == NetSetupUnknownStatus)
+				{
+					NetApiBufferFree(serializedDomain);
+					serializedDomain = nullptr;
+				}
+
+				if (serializedDomain)
+				{
+					EDUMFADebug(L"Found domain: " + std::wstring(serializedDomain));
+				}
+				else
+				{
+					EDUMFADebug("No domain found");
+				}
 			}
 		}
 

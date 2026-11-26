@@ -64,3 +64,16 @@ private:
 
 	void LogW(const std::wstring& message, const char* file, int line, bool isDebugMessage);
 };
+
+// Logs an exception from a catch handler. It never throws, so calling it can't make the handler throw.
+inline void LogException(const char* where, const char* what) noexcept
+{
+	try
+	{
+		EDUMFAError(std::string(where) + " threw: " + (what ? what : "unknown exception"));
+	}
+	// NOLINTNEXTLINE(bugprone-empty-catch): logging failed, there is nowhere left to report it
+	catch (...)
+	{
+	}
+}

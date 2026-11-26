@@ -34,15 +34,18 @@
 #include <wtsapi32.h>
 #include <lm.h>
 #include <Translator.h>
+#include <new>
+#include <exception>
 
 CProvider::CProvider() :
 	_cRef(1),
 	_pkiulSetSerialization(nullptr)
 {
-	DllAddRef();
 	_config = std::make_shared<Configuration>();
 	_config->Load();
 	Logger::Get().logDebug = _config->debugLog;
+	// Call this last, so a throwing Load() doesn't leak a DLL reference
+	DllAddRef();
 }
 
 CProvider::~CProvider()
@@ -526,19 +529,35 @@ HRESULT CProvider::GetCredentialAt(__in DWORD dwIndex, __deref_out ICredentialPr
 HRESULT CSample_CreateInstance(__in REFIID riid, __deref_out void** ppv)
 {
 	//EDUMFADebug(__FUNCTION__);
-	HRESULT hr = S_OK;
-
-	CProvider* pProvider = new CProvider();
-
-	if (pProvider)
+	if (ppv == nullptr)
 	{
-		hr = pProvider->QueryInterface(riid, ppv);
-		pProvider->Release();
+		return E_POINTER;
 	}
-	else
+	*ppv = nullptr;
+
+	// The constructor loads the configuration and may throw. Don't let that reach LogonUI.
+	CProvider* pProvider = nullptr;
+	try
 	{
-		hr = E_OUTOFMEMORY;
+		pProvider = new CProvider();
 	}
+	catch (const std::bad_alloc&)
+	{
+		return E_OUTOFMEMORY;
+	}
+	catch (const std::exception& e)
+	{
+		LogException(__FUNCTION__, e.what());
+		return E_FAIL;
+	}
+	catch (...)
+	{
+		LogException(__FUNCTION__, nullptr);
+		return E_FAIL;
+	}
+
+	HRESULT hr = pProvider->QueryInterface(riid, ppv);
+	pProvider->Release();
 	//EDUMFADebug("CSample_CreateInstance Result:");
 	//EDUMFADebug(hr);
 

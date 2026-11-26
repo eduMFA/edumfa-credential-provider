@@ -295,6 +295,10 @@ static int GetAssert(
 {
 	int res = FIDO_OK;
 	auto dev = OpenFidoDevice(devicePath, res);
+	if (!dev || res != FIDO_OK)
+	{
+		return res != FIDO_OK ? res : FIDO_ERR_INTERNAL;
+	}
 
 	// Create assertion
 	if ((*assert = fido_assert_new()) == NULL)
@@ -616,6 +620,11 @@ std::vector<std::string> FIDODevice::GetRpIds(std::string pin) const
 	std::vector<std::string> ret;
 	int res = FIDO_OK;
 	auto dev = OpenFidoDevice(_path, res);
+	if (!dev || res != FIDO_OK)
+	{
+		EDUMFAError("Failed to open FIDO device: " + std::string(fido_strerr(res)) + " code: " + std::to_string(res));
+		return ret;
+	}
 
 	fido_credman_rp_t* rp = fido_credman_rp_new();
 	if (!rp)
@@ -653,7 +662,7 @@ std::vector<std::string> FIDODevice::GetUsersForRpId(std::string pin, std::strin
 
 	int res = FIDO_OK;
 	auto dev = OpenFidoDevice(_path, res);
-	if (res != FIDO_OK)
+	if (!dev || res != FIDO_OK)
 	{
 		EDUMFAError("Failed to open FIDO device: " + std::string(fido_strerr(res)) + " code: " + std::to_string(res));
 		return ret; // throw exception
@@ -694,6 +703,10 @@ void FIDODevice::SetPin(const std::string& newPin, const std::string& oldPin)
 	}
 
 	unique_fido_dev_t dev(fido_dev_new());
+	if (!dev)
+	{
+		throw FIDOException(FIDO_ERR_INTERNAL, "fido_dev_new failed.");
+	}
 	int res = fido_dev_open(dev.get(), _path.c_str());
 	if (res != FIDO_OK)
 	{

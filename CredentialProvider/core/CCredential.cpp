@@ -53,7 +53,7 @@
 #pragma comment(lib, "Netapi32.lib")
 #pragma comment(lib, "Secur32.lib")
 
-const std::wstring IMAGE_BASE64_PREFIX = L"data:image/png;base64,";
+const std::string IMAGE_BASE64_PREFIX = "data:image/png;base64,";
 
 using namespace std;
 
@@ -2520,22 +2520,20 @@ HRESULT CCredential::EvaluateResponse(EduMFAResponse& response)
 			auto& challenge = response.challenges.at(0);
 
 			// enroll_via_multichallenge setup, implicitly means there is only one challenge
-			if (!challenge.image.empty())
+			if (challenge.image.size() > IMAGE_BASE64_PREFIX.length()
+				&& challenge.image.compare(0, IMAGE_BASE64_PREFIX.length(), IMAGE_BASE64_PREFIX) == 0)
 			{
 				// Remove the leading "data:image/png;base64,"
-				auto base64image = challenge.image.substr(IMAGE_BASE64_PREFIX.length(), challenge.image.size());
-				if (!base64image.empty())
+				auto base64image = challenge.image.substr(IMAGE_BASE64_PREFIX.length());
+				auto hBitmap = CreateBitmapFromBase64PNG(Convert::ToWString(base64image));
+				if (hBitmap != nullptr && _pCredProvCredentialEvents)
 				{
-					auto hBitmap = CreateBitmapFromBase64PNG(Convert::ToWString(base64image));
-					if (hBitmap != nullptr && _pCredProvCredentialEvents)
-					{
-						// TODO add mode enrollment?
-						_pCredProvCredentialEvents->SetFieldBitmap(this, FID_LOGO, hBitmap);
-					}
-					else
-					{
-						EDUMFADebug("Conversion to bitmap failed, image will not be displayed.");
-					}
+					// TODO add mode enrollment?
+					_pCredProvCredentialEvents->SetFieldBitmap(this, FID_LOGO, hBitmap);
+				}
+				else
+				{
+					EDUMFADebug("Conversion to bitmap failed, image will not be displayed.");
 				}
 			}
 

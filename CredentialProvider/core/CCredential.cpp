@@ -63,7 +63,6 @@ CCredential::CCredential(std::shared_ptr<Configuration> c) :
 	_eduMFA(c->piconfig)
 {
 	_cRef = 1;
-	_pCredProvCredentialEvents = nullptr;
 
 	DllAddRef();
 
@@ -213,12 +212,8 @@ HRESULT CCredential::StopPoll()
 HRESULT CCredential::Advise(__in ICredentialProviderCredentialEvents* pcpce)
 {
 	EDUMFADebug(__FUNCTION__);
-	if (_pCredProvCredentialEvents != nullptr)
-	{
-		_pCredProvCredentialEvents->Release();
-	}
+	// ComPtr assignment AddRefs the new pointer and releases the old one
 	_pCredProvCredentialEvents = pcpce;
-	_pCredProvCredentialEvents->AddRef();
 
 	if (!_config->doAutoLogon)
 	{
@@ -233,15 +228,13 @@ HRESULT CCredential::Advise(__in ICredentialProviderCredentialEvents* pcpce)
 HRESULT CCredential::UnAdvise()
 {
 	EDUMFADebug(__FUNCTION__);
-	if (_pCredProvCredentialEvents != nullptr)
-	{
-		_pCredProvCredentialEvents->Release();
-	}
-
+	// Reset while the events pointer is still valid, so the fields get cleared
 	if (!_config->doAutoLogon)
 	{
 		FullReset();
 	}
+
+	_pCredProvCredentialEvents.Reset();
 
 	return S_OK;
 }
@@ -282,12 +275,15 @@ HRESULT CCredential::SetSelected(__out BOOL* pbAutoLogon)
 			// We cant handle a password change while the machine is locked, so we guide the user to sign
 			// out and in again like windows does
 			EDUMFADebug("Password must change in CPUS_UNLOCK_WORKSTATION");
-			_pCredProvCredentialEvents->SetFieldString(
-				this, FID_LARGE_TEXT, L"Go back until you are asked to sign in.");
-			_pCredProvCredentialEvents->SetFieldString(
-				this, FID_SMALL_TEXT, L"To change your password, sign out and in again.");
-			_pCredProvCredentialEvents->SetFieldState(this, FID_PASSWORD, CPFS_HIDDEN);
-			_pCredProvCredentialEvents->SetFieldState(this, FID_OTP, CPFS_HIDDEN);
+			if (_pCredProvCredentialEvents)
+			{
+				_pCredProvCredentialEvents->SetFieldString(
+					this, FID_LARGE_TEXT, L"Go back until you are asked to sign in.");
+				_pCredProvCredentialEvents->SetFieldString(
+					this, FID_SMALL_TEXT, L"To change your password, sign out and in again.");
+				_pCredProvCredentialEvents->SetFieldState(this, FID_PASSWORD, CPFS_HIDDEN);
+				_pCredProvCredentialEvents->SetFieldState(this, FID_OTP, CPFS_HIDDEN);
+			}
 		}
 		else if (_config->credential.passwordMustChange)
 		{
@@ -332,7 +328,7 @@ HRESULT CCredential::SetSelected(__out BOOL* pbAutoLogon)
 	}
 
 	// Do not prefill the username if auto logon is enabled. In that case, the username that has been entered should be used.
-	if (_config->prefillUsername && !*pbAutoLogon)
+	if (_config->prefillUsername && !*pbAutoLogon && _pCredProvCredentialEvents)
 	{
 		RegistryReader rr(LAST_USER_REGISTRY_PATH);
 		wstring wszEntry = rr.GetWString(L"LastLoggedOnUser");
@@ -365,7 +361,8 @@ HRESULT CCredential::SetDeselected()
 	HRESULT hr = S_OK;
 
 	_util.Clear(
-		_rgFieldStrings, _rgCredProvFieldDescriptors, this, _pCredProvCredentialEvents, CLEAR_FIELDS_EDIT_AND_CRYPT);
+		_rgFieldStrings, _rgCredProvFieldDescriptors, this, _pCredProvCredentialEvents.Get(),
+		CLEAR_FIELDS_EDIT_AND_CRYPT);
 	SetOfflineInfo("");
 	hr = ResetMode();
 	_config->credential.domain = L"";
@@ -469,6 +466,11 @@ HRESULT CCredential::LoadBitmapFromPathOrResource(const std::wstring& bitmapPath
 
 HRESULT CCredential::SetDefaultBitmap()
 {
+	if (!_pCredProvCredentialEvents)
+	{
+		return E_FAIL;
+	}
+
 	// Set the original bitmap
 	HBITMAP hBitmap = nullptr;
 	HRESULT hr = LoadBitmapFromPathOrResource(_config->bitmapPath, &hBitmap);
@@ -553,7 +555,10 @@ HRESULT CCredential::SetStringValue(__in DWORD dwFieldID, __in PCWSTR pwz)
 			wstring input(pwz);
 
 			// Write the value back to the field so that changes from elsewhere are overwritten
-			_pCredProvCredentialEvents->SetFieldString(this, FID_USERNAME, pwz);
+			if (_pCredProvCredentialEvents)
+			{
+				_pCredProvCredentialEvents->SetFieldString(this, FID_USERNAME, pwz);
+			}
 
 			// Evaluate the input of FID_USERNAME for domain\user or user@domain input
 			wstring domain, username;
@@ -612,6 +617,11 @@ bool CCredential::AttemptStartPasskey()
 
 HRESULT CCredential::SetOfflineInfo(std::string username)
 {
+	if (!_pCredProvCredentialEvents)
+	{
+		return E_FAIL;
+	}
+
 	bool infoSet = false;
 	HRESULT hr = S_OK;
 
@@ -860,7 +870,7 @@ HRESULT CCredential::SetMode(Mode mode)
 	}
 
 	// Batch Apply Field States & Submit Button
-	if (pFieldStates) hr = _util.SetFieldStatePairBatch(this, _pCredProvCredentialEvents, pFieldStates);
+	if (pFieldStates) hr = _util.SetFieldStatePairBatch(this, _pCredProvCredentialEvents.Get(), pFieldStates);
 	_pCredProvCredentialEvents->SetFieldSubmitButton(this, FID_SUBMIT_BUTTON, submitButtonField);
 
 	// Set Focus Logic
@@ -1071,7 +1081,7 @@ HRESULT CCredential::FullReset()
 	if (_pCredProvCredentialEvents != nullptr)
 	{
 		_util.Clear(
-			_rgFieldStrings, _rgCredProvFieldDescriptors, this, _pCredProvCredentialEvents,
+			_rgFieldStrings, _rgCredProvFieldDescriptors, this, _pCredProvCredentialEvents.Get(),
 			CLEAR_FIELDS_EDIT_AND_CRYPT);
 
 		if (_config->provider.cpu == CPUS_UNLOCK_WORKSTATION)
@@ -1118,7 +1128,10 @@ HRESULT CCredential::ResetMode(bool resetToFirstStep)
 	if (_config->isRemoteSession)
 	{
 		_config->clearFields = false;
-		_pCredProvCredentialEvents->SetFieldString(this, FID_OTP, L"");
+		if (_pCredProvCredentialEvents)
+		{
+			_pCredProvCredentialEvents->SetFieldString(this, FID_OTP, L"");
+		}
 	}
 
 	return S_OK;
@@ -1126,7 +1139,7 @@ HRESULT CCredential::ResetMode(bool resetToFirstStep)
 
 HRESULT CCredential::SetDomainHint(std::wstring domain)
 {
-	if (_config->showDomainHint && !domain.empty())
+	if (_config->showDomainHint && !domain.empty() && _pCredProvCredentialEvents)
 	{
 		wstring text = EDUMFATranslate(TEXT_DOMAIN_HINT) + domain;
 		_pCredProvCredentialEvents->SetFieldString(this, FID_SUBTEXT, text.c_str());
@@ -1209,7 +1222,8 @@ HRESULT CCredential::CommandLinkClicked(__in DWORD dwFieldID)
 	{
 		EDUMFADebug("Reset link clicked");
 		ResetMode(true);
-		_util.Clear(_rgFieldStrings, _rgCredProvFieldDescriptors, this, _pCredProvCredentialEvents, CLEAR_FIELDS_CRYPT);
+		_util.Clear(
+			_rgFieldStrings, _rgCredProvFieldDescriptors, this, _pCredProvCredentialEvents.Get(), CLEAR_FIELDS_CRYPT);
 	}
 	else if (dwFieldID == FID_FIDO_ONLINE || dwFieldID == FID_FIDO_OFFLINE)
 	{
@@ -1343,7 +1357,8 @@ HRESULT CCredential::GetSerialization(
 			// Reset status so the error doesn't persist if we refresh for other reasons
 			_lastStatus = S_OK;
 			_util.Clear(
-				_rgFieldStrings, _rgCredProvFieldDescriptors, this, _pCredProvCredentialEvents, CLEAR_FIELDS_CRYPT);
+				_rgFieldStrings, _rgCredProvFieldDescriptors, this, _pCredProvCredentialEvents.Get(),
+				CLEAR_FIELDS_CRYPT);
 		}
 
 		// Stay in this mode and return
@@ -1649,7 +1664,8 @@ HRESULT CCredential::GetSerialization(
 	// Reset things
 	if (_config->clearFields)
 	{
-		_util.Clear(_rgFieldStrings, _rgCredProvFieldDescriptors, this, _pCredProvCredentialEvents, CLEAR_FIELDS_CRYPT);
+		_util.Clear(
+			_rgFieldStrings, _rgCredProvFieldDescriptors, this, _pCredProvCredentialEvents.Get(), CLEAR_FIELDS_CRYPT);
 	}
 	else
 	{
@@ -1964,7 +1980,7 @@ HRESULT CCredential::FIDOAuthentication(IQueryContinueWithStatus* pqcws)
 		text = EDUMFATranslate(TEXT_TOUCH_SEC_KEY);
 	}
 
-	if (_config->provider.cpu == CPUS_CREDUI)
+	if (_config->provider.cpu == CPUS_CREDUI && _pCredProvCredentialEvents)
 	{
 		_pCredProvCredentialEvents->SetFieldString(this, FID_LARGE_TEXT, text.c_str());
 		_pCredProvCredentialEvents->SetFieldState(this, FID_LARGE_TEXT, CPFS_DISPLAY_IN_BOTH);
@@ -2412,7 +2428,7 @@ HRESULT CCredential::EvaluateResponse(EduMFAResponse& response)
 				if (!base64image.empty())
 				{
 					auto hBitmap = CreateBitmapFromBase64PNG(Convert::ToWString(base64image));
-					if (hBitmap != nullptr)
+					if (hBitmap != nullptr && _pCredProvCredentialEvents)
 					{
 						// TODO add mode enrollment?
 						_pCredProvCredentialEvents->SetFieldBitmap(this, FID_LOGO, hBitmap);
@@ -2457,7 +2473,7 @@ std::optional<FIDODevice> CCredential::WaitForFIDODevice(IQueryContinueWithStatu
 
 	// In CPUS_CREDUI, pqcws is of no use. Disable UI elements and change the large text to the message
 	// to indicate what the user should do.
-	if (_config->provider.cpu == CPUS_CREDUI)
+	if (_config->provider.cpu == CPUS_CREDUI && _pCredProvCredentialEvents)
 	{
 		_pCredProvCredentialEvents->SetFieldString(
 			this, FID_LARGE_TEXT, EDUMFATranslate(TEXT_FIDO_WAITING_FOR_DEVICE).c_str());

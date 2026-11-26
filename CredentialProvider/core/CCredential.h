@@ -34,6 +34,7 @@
 #include <string>
 #include <map>
 #include <optional>
+#include <wrl/client.h>
 
 #define NOT_EMPTY(NAME) ((NAME) != NULL && (NAME)[0] != NULL)
 
@@ -178,7 +179,7 @@ private:
 	// An array holding the string value of each field. This is different from the name of
 	// the field held in _rgCredProvFieldDescriptors.
 	wchar_t* _rgFieldStrings[FID_NUM_FIELDS];
-	ICredentialProviderCredentialEvents* _pCredProvCredentialEvents = nullptr;
+	Microsoft::WRL::ComPtr<ICredentialProviderCredentialEvents> _pCredProvCredentialEvents;
 	DWORD _dwComboIndex;
 	EduMFA _eduMFA;
 	std::shared_ptr<Configuration> _config;

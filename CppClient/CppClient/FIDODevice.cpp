@@ -21,6 +21,7 @@
 #include <fido/es256.h>
 #include <memory>
 #include <algorithm>
+#include <cctype>
 #include <fido/credman.h>
 #include <iomanip>
 #include <sstream>
@@ -105,7 +106,11 @@ static int EcKeyFromCBOR(const std::string& cborPubKey, EC_KEY** ecKey, int* alg
 {
 	int res = FIDO_OK;
 	std::vector<unsigned char> pubKeyBytes;
-	if (cborPubKey.length() % 2 == 0)
+	// base64url can also have even length, so require all hex digits too
+	bool isHex = cborPubKey.length() % 2 == 0 && std::all_of(cborPubKey.begin(), cborPubKey.end(), [](unsigned char c) {
+					 return std::isxdigit(c) != 0;
+				 });
+	if (isHex)
 	{
 		// hex encoded
 		pubKeyBytes = Convert::HexToBytes(cborPubKey);

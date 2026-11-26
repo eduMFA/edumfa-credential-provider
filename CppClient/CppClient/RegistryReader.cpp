@@ -250,13 +250,29 @@ std::vector<std::wstring> RegistryReader::GetMultiSZ(const std::wstring& valueNa
 		return std::vector<std::wstring>();
 	}
 
-	std::vector<wchar_t> buffer(dwSize);
+	if (dwSize == 0)
+	{
+		return std::vector<std::wstring>();
+	}
+
+	// dwSize is in bytes. Two extra zeroed chars keep the list double-null-terminated
+	// even if the stored value lacks its terminators.
+	std::vector<wchar_t> buffer((dwSize + 1) / sizeof(wchar_t) + 2, L'\0');
 	result = RegQueryValueEx(hKey, valueName.c_str(), 0, &dwType, (LPBYTE)buffer.data(), &dwSize);
 	if (result != ERROR_SUCCESS)
 	{
 		EDUMFADebug(
 			"Failed to read registry value " + Convert::ToString(valueName)
 			+ ", error: " + Convert::LongToHexString(result));
+		return std::vector<std::wstring>();
+	}
+
+	// A REG_SZ value is read as a single entry; the zeroed tail terminates the list.
+	if (dwType != REG_MULTI_SZ && dwType != REG_SZ)
+	{
+		EDUMFADebug(
+			"Registry value " + Convert::ToString(valueName)
+			+ " is neither REG_MULTI_SZ nor REG_SZ. Type: " + Convert::LongToHexString(dwType));
 		return std::vector<std::wstring>();
 	}
 

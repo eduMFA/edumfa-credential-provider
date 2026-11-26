@@ -101,21 +101,23 @@ HRESULT Utilities::KerberosChangePassword(
 
 	HRESULT hr = S_OK;
 
-	WCHAR wsz[64];
-	DWORD cch = ARRAYSIZE(wsz);
+	// Domain is user-controlled, so keep it in a wstring instead of a fixed buffer
+	wstring domainName = domain;
 	BOOL bGetCompName = true;
 
-	if (!domain.empty())
+	if (domainName.empty())
 	{
-		wcscpy_s(wsz, ARRAYSIZE(wsz), domain.c_str());
-	}
-	else
-	{
+		WCHAR wsz[MAX_COMPUTERNAME_LENGTH + 1];
+		DWORD cch = ARRAYSIZE(wsz);
 		bGetCompName = GetComputerNameW(wsz, &cch);
+		if (bGetCompName)
+		{
+			domainName = wsz;
+		}
 	}
 
 	EDUMFADebug(L"User: " + username);
-	EDUMFADebug(L"Domain: " + wstring(wsz));
+	EDUMFADebug(L"Domain: " + domainName);
 	EDUMFADebug(
 		L"Pw old: "
 		+ (_config->piconfig.logPasswords ? passwordOld
@@ -127,7 +129,7 @@ HRESULT Utilities::KerberosChangePassword(
 
 	if (!domain.empty() || bGetCompName)
 	{
-		hr = UnicodeStringInitWithString(wsz, &kcpr.DomainName);
+		hr = UnicodeStringInitWithString(&domainName[0], &kcpr.DomainName);
 		if (SUCCEEDED(hr))
 		{
 			SecureWString secureUsername(username);

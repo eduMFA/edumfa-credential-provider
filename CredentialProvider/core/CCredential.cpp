@@ -1320,6 +1320,42 @@ HRESULT CCredential::GetSerialization(
 	__deref_out_opt PWSTR* ppwszOptionalStatusText,
 	__out CREDENTIAL_PROVIDER_STATUS_ICON* pcpsiOptionalStatusIcon)
 {
+	if (ppwszOptionalStatusText) *ppwszOptionalStatusText = nullptr;
+	if (pcpsiOptionalStatusIcon) *pcpsiOptionalStatusIcon = CPSI_NONE;
+
+	HRESULT hr = S_OK;
+	try
+	{
+		hr = GetSerializationInternal(pcpgsr, pcpcs);
+	}
+	catch (const std::exception& e)
+	{
+		EDUMFAError(std::string("GetSerialization threw: ") + e.what());
+		*pcpgsr = CPGSR_NO_CREDENTIAL_NOT_FINISHED;
+		_pendingErrorMessage = EDUMFATranslate(TEXT_GENERIC_ERROR);
+	}
+	catch (...)
+	{
+		EDUMFAError("GetSerialization threw an unknown exception");
+		*pcpgsr = CPGSR_NO_CREDENTIAL_NOT_FINISHED;
+		_pendingErrorMessage = EDUMFATranslate(TEXT_GENERIC_ERROR);
+	}
+
+	// Surface errors queued by ShowErrorMessage, here or in a preceding Connect
+	if (!_pendingErrorMessage.empty())
+	{
+		if (pcpsiOptionalStatusIcon) *pcpsiOptionalStatusIcon = CPSI_ERROR;
+		if (ppwszOptionalStatusText) SHStrDupW(_pendingErrorMessage.c_str(), ppwszOptionalStatusText);
+		_pendingErrorMessage.clear();
+	}
+
+	return hr;
+}
+
+HRESULT CCredential::GetSerializationInternal(
+	CREDENTIAL_PROVIDER_GET_SERIALIZATION_RESPONSE* pcpgsr,
+	CREDENTIAL_PROVIDER_CREDENTIAL_SERIALIZATION* pcpcs)
+{
 	EDUMFADebug(
 		"CCredential::GetSerialization Mode=" + _config->ModeString() + ", lastStatus=" + to_string(_lastStatus));
 	HRESULT hr = S_OK;
@@ -1343,9 +1379,6 @@ HRESULT CCredential::GetSerialization(
 	will force the logon UI to return, which will unadvise all the credential providers.
 	*/
 	*pcpgsr = CPGSR_RETURN_NO_CREDENTIAL_FINISHED;
-
-	_config->provider.status_icon = pcpsiOptionalStatusIcon;
-	_config->provider.status_text = ppwszOptionalStatusText;
 
 	// Staying in SET_PIN mode until successful
 	if (_config->mode == Mode::SEC_KEY_SET_PIN && !_eduMFASuccess)
@@ -1708,11 +1741,10 @@ void CCredential::ShowErrorMessage(const std::wstring& message, const HRESULT& c
 		EDUMFADebug("Cannot show error message without text!");
 		return;
 	}
-	*_config->provider.status_icon = CPSI_ERROR;
 	wstring errorMessage = message;
 	if (code != 0) errorMessage += L" (" + to_wstring(code) + L")";
 	EDUMFADebug("Error message: " + Convert::ToString(errorMessage));
-	SHStrDupW(errorMessage.c_str(), _config->provider.status_text);
+	_pendingErrorMessage = errorMessage;
 }
 
 // If push is successful, reset the credential to do autologin
@@ -2515,6 +2547,8 @@ HRESULT CCredential::Connect(__in IQueryContinueWithStatus* pqcws)
 	EDUMFADebug("CCredential::Connect Mode=" + _config->ModeString());
 
 	_lastStatus = S_OK;
+	// Each attempt starts clean, GetSerialization only shows errors from this one
+	_pendingErrorMessage.clear();
 	// Copy the input fields to the config
 	_config->provider.field_strings = _rgFieldStrings;
 	_util.CopyInputFields();

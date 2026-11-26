@@ -142,6 +142,11 @@ private:
 
 	Mode SelectFIDOMode(std::string userVerification = "", bool offline = false);
 
+	HRESULT GetSerializationInternal(
+		CREDENTIAL_PROVIDER_GET_SERIALIZATION_RESPONSE* pcpgsr,
+		CREDENTIAL_PROVIDER_CREDENTIAL_SERIALIZATION* pcpcs);
+
+	// Queues the message; GetSerialization hands it to LogonUI via its status out-params.
 	void ShowErrorMessage(const std::wstring& message, const HRESULT& code = 0);
 
 	void PushAuthenticationCallback(const EduMFAResponse& response);
@@ -185,6 +190,7 @@ private:
 	std::shared_ptr<Configuration> _config;
 	Utilities _util;
 	std::wstring _initialDomain;
+	std::wstring _pendingErrorMessage;
 	int _lastStatus = S_OK;
 	bool _eduMFASuccess = false;
 	bool _fidoDeviceSearchCancelled = false;

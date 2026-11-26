@@ -289,6 +289,10 @@ HRESULT CProvider::GetFieldDescriptorCount(__out DWORD* pdwCount)
 	return S_OK;
 }
 
+// Backing storage for translated labels referenced by s_rgScenarioCredProvFieldDescriptors.
+// Must live as long as the descriptor array since GetCredentialAt copies the labels again later.
+static std::wstring s_translatedLabels[FID_NUM_FIELDS];
+
 // Gets the field descriptor for a particular field
 HRESULT CProvider::GetFieldDescriptorAt(__in DWORD dwIndex, __deref_out CREDENTIAL_PROVIDER_FIELD_DESCRIPTOR** ppcpfd)
 {
@@ -336,7 +340,9 @@ HRESULT CProvider::GetFieldDescriptorAt(__in DWORD dwIndex, __deref_out CREDENTI
 
 		if (!label.empty())
 		{
-			s_rgScenarioCredProvFieldDescriptors[dwIndex].pszLabel = const_cast<LPWSTR>(label.c_str());
+			s_translatedLabels[dwIndex] = label;
+			s_rgScenarioCredProvFieldDescriptors[dwIndex].pszLabel =
+				const_cast<LPWSTR>(s_translatedLabels[dwIndex].c_str());
 		}
 
 		hr = FieldDescriptorCoAllocCopy(s_rgScenarioCredProvFieldDescriptors[dwIndex], ppcpfd);

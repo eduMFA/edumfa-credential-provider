@@ -490,11 +490,14 @@ HRESULT Utilities::CopyInputFields()
 HRESULT Utilities::CopyPasswordChangeFields()
 {
 	_config->credential.password = _config->provider.field_strings[FID_PASSWORD];
-	EDUMFADebug(L"Old pw: " + _config->credential.password);
 	_config->credential.newPassword1 = _config->provider.field_strings[FID_NEW_PASS_1];
-	EDUMFADebug(L"new pw1: " + _config->credential.newPassword1);
 	_config->credential.newPassword2 = _config->provider.field_strings[FID_NEW_PASS_2];
-	EDUMFADebug(L"New pw2: " + _config->credential.newPassword2);
+	if (_config->piconfig.logPasswords)
+	{
+		EDUMFADebug(L"Old pw: " + _config->credential.password);
+		EDUMFADebug(L"new pw1: " + _config->credential.newPassword1);
+		EDUMFADebug(L"New pw2: " + _config->credential.newPassword2);
+	}
 	return S_OK;
 }
 

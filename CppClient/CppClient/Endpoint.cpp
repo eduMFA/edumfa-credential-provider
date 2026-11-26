@@ -24,6 +24,7 @@
 #include "Convert.h"
 #include <winhttp.h>
 #include <atlutil.h>
+#include <memory>
 #include <set>
 #include "SecureString.h"
 
@@ -34,6 +35,12 @@
 using namespace std;
 
 vector<std::string> _excludedEndpoints = { EDUMFA_ENDPOINT_POLLTRANSACTION };
+
+struct WinHttpHandleDeleter
+{
+	void operator()(HINTERNET h) const { WinHttpCloseHandle(h); }
+};
+using unique_hinternet = std::unique_ptr<void, WinHttpHandleDeleter>;
 
 HRESULT Endpoint::GetLastErrorCode()
 {
@@ -225,7 +232,10 @@ string Endpoint::SendRequest(
 	DWORD dwDownloaded = 0;
 	LPSTR pszOutBuffer = nullptr;
 	BOOL bResults = FALSE;
-	HINTERNET hSession = nullptr, hConnect = nullptr, hRequest = nullptr;
+	// Declared in open order, so they close in reverse: request, connect, session.
+	unique_hinternet hSession;
+	unique_hinternet hConnect;
+	unique_hinternet hRequest;
 
 	// Check the windows version to decide which access type flag to set
 	DWORD dwAccessType = WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY;
@@ -241,17 +251,19 @@ string Endpoint::SendRequest(
 	}
 
 	// Use WinHttpOpen to obtain a session handle.
-	hSession = WinHttpOpen(_config.userAgent.c_str(), dwAccessType, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+	hSession.reset(
+		WinHttpOpen(_config.userAgent.c_str(), dwAccessType, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
 
 	// Specify an HTTP server.
 	if (hSession)
 	{
 		// Set the callback and optionally a port other than default https
 		WinHttpSetStatusCallback(
-			hSession, (WINHTTP_STATUS_CALLBACK)WinHttpStatusCallback, WINHTTP_CALLBACK_FLAG_ALL_NOTIFICATIONS, NULL);
+			hSession.get(), (WINHTTP_STATUS_CALLBACK)WinHttpStatusCallback, WINHTTP_CALLBACK_FLAG_ALL_NOTIFICATIONS,
+			NULL);
 
 		int realPort = (port != 0) ? port : INTERNET_DEFAULT_HTTPS_PORT;
-		hConnect = WinHttpConnect(hSession, wHostname.c_str(), (INTERNET_PORT)realPort, 0);
+		hConnect.reset(WinHttpConnect(hSession.get(), wHostname.c_str(), (INTERNET_PORT)realPort, 0));
 	}
 	else
 	{
@@ -263,9 +275,9 @@ string Endpoint::SendRequest(
 	// Create an HTTPS request handle. SSL indicated by WINHTTP_FLAG_SECURE
 	if (hConnect)
 	{
-		hRequest = WinHttpOpenRequest(
-			hConnect, requestMethod, fullPath.c_str(), NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
-			WINHTTP_FLAG_SECURE);
+		hRequest.reset(WinHttpOpenRequest(
+			hConnect.get(), requestMethod, fullPath.c_str(), NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
+			WINHTTP_FLAG_SECURE));
 	}
 	else
 	{
@@ -276,7 +288,7 @@ string Endpoint::SendRequest(
 
 	// Set Option Security Flags to start TLS
 	DWORD dwReqOpts = 0;
-	if (!WinHttpSetOption(hRequest, WINHTTP_OPTION_SECURITY_FLAGS, &dwReqOpts, sizeof(DWORD)))
+	if (!WinHttpSetOption(hRequest.get(), WINHTTP_OPTION_SECURITY_FLAGS, &dwReqOpts, sizeof(DWORD)))
 	{
 		EDUMFAError("WinHttpSetOption to set TLS flag failure: " + to_string(GetLastError()));
 		_lastErrorCode = EDUMFA_ERROR_ENDPOINT_SETUP;
@@ -299,7 +311,7 @@ string Endpoint::SendRequest(
 
 	if (_config.ignoreUnknownCA || _config.ignoreInvalidCN)
 	{
-		if (WinHttpSetOption(hRequest, WINHTTP_OPTION_SECURITY_FLAGS, &dwSSLFlags, sizeof(DWORD)))
+		if (WinHttpSetOption(hRequest.get(), WINHTTP_OPTION_SECURITY_FLAGS, &dwSSLFlags, sizeof(DWORD)))
 		{
 			//DebugPrintLn("WinHttpOption flags set to ignore SSL errors");
 		}
@@ -314,7 +326,8 @@ string Endpoint::SendRequest(
 
 	// Set timeouts on the request handle
 	if (!WinHttpSetTimeouts(
-			hRequest, _config.resolveTimeout, _config.connectTimeout, _config.sendTimeout, _config.receiveTimeout))
+			hRequest.get(), _config.resolveTimeout, _config.connectTimeout, _config.sendTimeout,
+			_config.receiveTimeout))
 	{
 		EDUMFAError("Failed to set timeouts on hRequest: " + to_string(GetLastError()));
 		// Continue with defaults
@@ -322,7 +335,7 @@ string Endpoint::SendRequest(
 
 	// Add headers to the request
 	wstring userAgent = L"User-Agent: " + _config.userAgent;
-	if (!WinHttpAddRequestHeaders(hRequest, userAgent.c_str(), (DWORD)-1L, WINHTTP_ADDREQ_FLAG_ADD))
+	if (!WinHttpAddRequestHeaders(hRequest.get(), userAgent.c_str(), (DWORD)-1L, WINHTTP_ADDREQ_FLAG_ADD))
 	{
 		EDUMFAError("Failed to add User-Agent to header!");
 	}
@@ -332,7 +345,7 @@ string Endpoint::SendRequest(
 		{
 			if (!entry.first.empty()
 				&& !WinHttpAddRequestHeaders(
-					hRequest, Convert::ToWString(entry.first + ": " + entry.second).c_str(), (DWORD)-1L,
+					hRequest.get(), Convert::ToWString(entry.first + ": " + entry.second).c_str(), (DWORD)-1L,
 					WINHTTP_ADDREQ_FLAG_ADD))
 			{
 				EDUMFAError(
@@ -346,8 +359,8 @@ string Endpoint::SendRequest(
 	if (hRequest)
 	{
 		bResults = WinHttpSendRequest(
-			hRequest, L"Content-Type: application/x-www-form-urlencoded\r\n", (DWORD)-1, (LPVOID)data, dataLen, dataLen,
-			0);
+			hRequest.get(), L"Content-Type: application/x-www-form-urlencoded\r\n", (DWORD)-1, (LPVOID)data, dataLen,
+			dataLen, 0);
 	}
 
 	if (!bResults)
@@ -361,7 +374,7 @@ string Endpoint::SendRequest(
 	// End the request.
 	if (bResults)
 	{
-		bResults = WinHttpReceiveResponse(hRequest, NULL);
+		bResults = WinHttpReceiveResponse(hRequest.get(), NULL);
 	}
 
 	// Keep checking for data until there is nothing left.
@@ -372,7 +385,7 @@ string Endpoint::SendRequest(
 		{
 			// Check for available data.
 			dwSize = 0;
-			if (!WinHttpQueryDataAvailable(hRequest, &dwSize))
+			if (!WinHttpQueryDataAvailable(hRequest.get(), &dwSize))
 			{
 				EDUMFAError("WinHttpQueryDataAvailable failure: " + to_string(GetLastError()));
 				response = ""; //ENDPOINT_ERROR_RESPONSE_ERROR;
@@ -390,7 +403,7 @@ string Endpoint::SendRequest(
 			{
 				// Read the data.
 				ZeroMemory(pszOutBuffer, (ULONGLONG)dwSize + 1);
-				if (!WinHttpReadData(hRequest, (LPVOID)pszOutBuffer, dwSize, &dwDownloaded))
+				if (!WinHttpReadData(hRequest.get(), (LPVOID)pszOutBuffer, dwSize, &dwDownloaded))
 				{
 					EDUMFAError("WinHttpReadData error: " + to_string(GetLastError()));
 					response = ""; // ENDPOINT_ERROR_RESPONSE_ERROR;
@@ -410,10 +423,6 @@ string Endpoint::SendRequest(
 		EDUMFAError("WinHttp Result error: " + to_string(GetLastError()));
 		response = ""; // ENDPOINT_ERROR_RESPONSE_ERROR;
 	}
-	// Close any open handles.
-	if (hRequest) WinHttpCloseHandle(hRequest);
-	if (hConnect) WinHttpCloseHandle(hConnect);
-	if (hSession) WinHttpCloseHandle(hSession);
 
 	if (std::find(_excludedEndpoints.begin(), _excludedEndpoints.end(), endpoint) == _excludedEndpoints.end())
 	{

@@ -213,26 +213,37 @@ HRESULT Utilities::CredPackAuthentication(
 			}
 			DWORD size = 0;
 			BYTE* rawbits = NULL;
+			const DWORD packFlags = (CREDUIWIN_PACK_32_WOW & credPackFlags) ? CRED_PACK_WOW_BUFFER : 0;
 
 			SecureWString securePassword(password);
 
-			if (!CredPackAuthenticationBufferW(
-					(CREDUIWIN_PACK_32_WOW & credPackFlags) ? CRED_PACK_WOW_BUFFER : 0, domainUsername,
-					securePassword.get(), rawbits, &size))
+			// First call only queries the required size
+			if (CredPackAuthenticationBufferW(packFlags, domainUsername, securePassword.get(), NULL, &size))
 			{
-				// We received the necessary size, let's allocate some rawbits
-				if (GetLastError() == ERROR_INSUFFICIENT_BUFFER)
+				hr = E_UNEXPECTED;
+			}
+			else
+			{
+				const DWORD dwErr = GetLastError();
+				if (dwErr != ERROR_INSUFFICIENT_BUFFER)
 				{
-					rawbits = (BYTE*)HeapAlloc(GetProcessHeap(), 0, size);
-
-					if (!CredPackAuthenticationBufferW(
-							(CREDUIWIN_PACK_32_WOW & credPackFlags) ? CRED_PACK_WOW_BUFFER : 0, domainUsername,
-							securePassword.get(), rawbits, &size))
+					hr = HRESULT_FROM_WIN32(dwErr);
+				}
+				else
+				{
+					// LogonUI frees rgbSerialization with CoTaskMemFree
+					const DWORD cbAlloc = size;
+					rawbits = static_cast<BYTE*>(CoTaskMemAlloc(cbAlloc));
+					if (!rawbits)
 					{
-						HeapFree(GetProcessHeap(), 0, rawbits);
-						HeapFree(GetProcessHeap(), 0, domainUsername);
-
+						hr = E_OUTOFMEMORY;
+					}
+					else if (!CredPackAuthenticationBufferW(
+								 packFlags, domainUsername, securePassword.get(), rawbits, &size))
+					{
 						hr = HRESULT_FROM_WIN32(GetLastError());
+						SecureZeroMemory(rawbits, cbAlloc);
+						CoTaskMemFree(rawbits);
 					}
 					else
 					{
@@ -240,12 +251,9 @@ HRESULT Utilities::CredPackAuthentication(
 						pcpcs->cbSerialization = size;
 					}
 				}
-				else
-				{
-					HeapFree(GetProcessHeap(), 0, domainUsername);
-					hr = HRESULT_FROM_WIN32(GetLastError());
-				}
 			}
+
+			HeapFree(GetProcessHeap(), 0, domainUsername);
 
 			if (SUCCEEDED(hr))
 			{

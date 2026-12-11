@@ -53,7 +53,7 @@
 #pragma comment(lib, "Netapi32.lib")
 #pragma comment(lib, "Secur32.lib")
 
-const std::wstring IMAGE_BASE64_PREFIX = L"data:image/png;base64,";
+const std::string IMAGE_BASE64_PREFIX = "data:image/png;base64,";
 
 using namespace std;
 
@@ -210,6 +210,7 @@ HRESULT CCredential::StopPoll()
 
 // LogonUI calls this in order to give us a callback in case we need to notify it of anything.
 HRESULT CCredential::Advise(__in ICredentialProviderCredentialEvents* pcpce)
+try
 {
 	EDUMFADebug(__FUNCTION__);
 	// ComPtr assignment AddRefs the new pointer and releases the old one
@@ -222,16 +223,38 @@ HRESULT CCredential::Advise(__in ICredentialProviderCredentialEvents* pcpce)
 
 	return S_OK;
 }
+catch (const std::exception& e)
+{
+	LogException(__FUNCTION__, e.what());
+	return E_FAIL;
+}
+catch (...)
+{
+	LogException(__FUNCTION__, nullptr);
+	return E_FAIL;
+}
 
 // LogonUI calls this to tell us to release the callback.
 // This is also called when the screen is locked during the authentication process because of inactivity.
 HRESULT CCredential::UnAdvise()
 {
 	EDUMFADebug(__FUNCTION__);
-	// Reset while the events pointer is still valid, so the fields get cleared
-	if (!_config->doAutoLogon)
+	// Reset while the events pointer is still valid, so FullReset can clear the fields.
+	// Only the reset may throw. Release the pointer either way.
+	try
 	{
-		FullReset();
+		if (!_config->doAutoLogon)
+		{
+			FullReset();
+		}
+	}
+	catch (const std::exception& e)
+	{
+		LogException(__FUNCTION__, e.what());
+	}
+	catch (...)
+	{
+		LogException(__FUNCTION__, nullptr);
 	}
 
 	_pCredProvCredentialEvents.Reset();
@@ -246,6 +269,7 @@ HRESULT CCredential::UnAdvise()
 // more complicated, like change the contents of a field when the tile is
 // selected, you would do it here.
 HRESULT CCredential::SetSelected(__out BOOL* pbAutoLogon)
+try
 {
 	EDUMFADebug("CCredential::SetSelected Mode=" + _config->ModeString());
 	*pbAutoLogon = false;
@@ -350,11 +374,22 @@ HRESULT CCredential::SetSelected(__out BOOL* pbAutoLogon)
 	}
 	return hr;
 }
+catch (const std::exception& e)
+{
+	LogException(__FUNCTION__, e.what());
+	return E_FAIL;
+}
+catch (...)
+{
+	LogException(__FUNCTION__, nullptr);
+	return E_FAIL;
+}
 
 // Similarly to SetSelected, LogonUI calls this when your tile was selected
 // and now no longer is. The most common thing to do here (which we do below)
 // is to clear out the password field.
 HRESULT CCredential::SetDeselected()
+try
 {
 	EDUMFADebug(__FUNCTION__);
 
@@ -375,6 +410,16 @@ HRESULT CCredential::SetDeselected()
 	// Possible cleanup
 
 	return hr;
+}
+catch (const std::exception& e)
+{
+	LogException(__FUNCTION__, e.what());
+	return E_FAIL;
+}
+catch (...)
+{
+	LogException(__FUNCTION__, nullptr);
+	return E_FAIL;
 }
 
 // Gets info for a particular field of a tile. Called by logonUI to get information to
@@ -530,6 +575,7 @@ HRESULT CCredential::GetSubmitButtonValue(__in DWORD dwFieldID, __out DWORD* pdw
 // Sets the value of a field which can accept a string as a value.
 // This is called on each keystroke when a user types into an edit field.
 HRESULT CCredential::SetStringValue(__in DWORD dwFieldID, __in PCWSTR pwz)
+try
 {
 	HRESULT hr = S_OK;
 
@@ -588,6 +634,16 @@ HRESULT CCredential::SetStringValue(__in DWORD dwFieldID, __in PCWSTR pwz)
 	}
 
 	return hr;
+}
+catch (const std::exception& e)
+{
+	LogException(__FUNCTION__, e.what());
+	return E_FAIL;
+}
+catch (...)
+{
+	LogException(__FUNCTION__, nullptr);
+	return E_FAIL;
 }
 
 bool CCredential::AttemptStartPasskey()
@@ -1216,6 +1272,7 @@ HRESULT CCredential::SetCheckboxValue(__in DWORD dwFieldID, __in BOOL bChecked)
 }
 
 HRESULT CCredential::CommandLinkClicked(__in DWORD dwFieldID)
+try
 {
 	EDUMFADebug(__FUNCTION__);
 	if (dwFieldID == FID_RESET_LINK)
@@ -1310,6 +1367,16 @@ HRESULT CCredential::CommandLinkClicked(__in DWORD dwFieldID)
 
 	return S_OK;
 }
+catch (const std::exception& e)
+{
+	LogException(__FUNCTION__, e.what());
+	return E_FAIL;
+}
+catch (...)
+{
+	LogException(__FUNCTION__, nullptr);
+	return E_FAIL;
+}
 
 // Collect the username and password into a serialized credential for the correct usage scenario
 // (logon/unlock is what's demonstrated in this sample).  LogonUI then passes these credentials
@@ -1330,13 +1397,13 @@ HRESULT CCredential::GetSerialization(
 	}
 	catch (const std::exception& e)
 	{
-		EDUMFAError(std::string("GetSerialization threw: ") + e.what());
+		LogException(__FUNCTION__, e.what());
 		*pcpgsr = CPGSR_NO_CREDENTIAL_NOT_FINISHED;
 		_pendingErrorMessage = EDUMFATranslate(TEXT_GENERIC_ERROR);
 	}
 	catch (...)
 	{
-		EDUMFAError("GetSerialization threw an unknown exception");
+		LogException(__FUNCTION__, nullptr);
 		*pcpgsr = CPGSR_NO_CREDENTIAL_NOT_FINISHED;
 		_pendingErrorMessage = EDUMFATranslate(TEXT_GENERIC_ERROR);
 	}
@@ -2453,22 +2520,20 @@ HRESULT CCredential::EvaluateResponse(EduMFAResponse& response)
 			auto& challenge = response.challenges.at(0);
 
 			// enroll_via_multichallenge setup, implicitly means there is only one challenge
-			if (!challenge.image.empty())
+			if (challenge.image.size() > IMAGE_BASE64_PREFIX.length()
+				&& challenge.image.compare(0, IMAGE_BASE64_PREFIX.length(), IMAGE_BASE64_PREFIX) == 0)
 			{
 				// Remove the leading "data:image/png;base64,"
-				auto base64image = challenge.image.substr(IMAGE_BASE64_PREFIX.length(), challenge.image.size());
-				if (!base64image.empty())
+				auto base64image = challenge.image.substr(IMAGE_BASE64_PREFIX.length());
+				auto hBitmap = CreateBitmapFromBase64PNG(Convert::ToWString(base64image));
+				if (hBitmap != nullptr && _pCredProvCredentialEvents)
 				{
-					auto hBitmap = CreateBitmapFromBase64PNG(Convert::ToWString(base64image));
-					if (hBitmap != nullptr && _pCredProvCredentialEvents)
-					{
-						// TODO add mode enrollment?
-						_pCredProvCredentialEvents->SetFieldBitmap(this, FID_LOGO, hBitmap);
-					}
-					else
-					{
-						EDUMFADebug("Conversion to bitmap failed, image will not be displayed.");
-					}
+					// TODO add mode enrollment?
+					_pCredProvCredentialEvents->SetFieldBitmap(this, FID_LOGO, hBitmap);
+				}
+				else
+				{
+					EDUMFADebug("Conversion to bitmap failed, image will not be displayed.");
 				}
 			}
 
@@ -2543,6 +2608,7 @@ std::optional<FIDODevice> CCredential::WaitForFIDODevice(IQueryContinueWithStatu
 
 // Connect is called first after the submit button is pressed.
 HRESULT CCredential::Connect(__in IQueryContinueWithStatus* pqcws)
+try
 {
 	EDUMFADebug("CCredential::Connect Mode=" + _config->ModeString());
 
@@ -2824,6 +2890,19 @@ HRESULT CCredential::Connect(__in IQueryContinueWithStatus* pqcws)
 	EDUMFADebug("Connect - END");
 	return S_OK;
 }
+// _lastStatus must not stay S_OK, or GetSerialization continues as if Connect succeeded
+catch (const std::exception& e)
+{
+	_lastStatus = E_FAIL;
+	LogException(__FUNCTION__, e.what());
+	return E_FAIL;
+}
+catch (...)
+{
+	_lastStatus = E_FAIL;
+	LogException(__FUNCTION__, nullptr);
+	return E_FAIL;
+}
 
 HBITMAP CCredential::CreateBitmapFromBase64PNG(const std::wstring& base64)
 {
@@ -2895,6 +2974,7 @@ HRESULT CCredential::ReportResult(
 	__in NTSTATUS ntsSubstatus,
 	__deref_out_opt PWSTR* ppwszOptionalStatusText,
 	__out CREDENTIAL_PROVIDER_STATUS_ICON* pcpsiOptionalStatusIcon)
+try
 {
 	EDUMFADebug(__FUNCTION__);
 	EDUMFADebug(
@@ -2970,4 +3050,14 @@ HRESULT CCredential::ReportResult(
 	}
 
 	return S_OK;
+}
+catch (const std::exception& e)
+{
+	LogException(__FUNCTION__, e.what());
+	return E_FAIL;
+}
+catch (...)
+{
+	LogException(__FUNCTION__, nullptr);
+	return E_FAIL;
 }

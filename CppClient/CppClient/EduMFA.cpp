@@ -104,6 +104,8 @@ void EduMFA::PollThread(
 	const std::wstring& upn,
 	const std::string& transactionId,
 	std::function<void(const EduMFAResponse&)> callback)
+// An exception leaving a std::thread calls std::terminate, which kills LogonUI
+try
 {
 	EDUMFADebug("Starting poll thread...");
 	bool success = false;
@@ -133,6 +135,16 @@ void EduMFA::PollThread(
 		}
 		callback(pir);
 	}
+}
+catch (const std::exception& e)
+{
+	LogException(__FUNCTION__, e.what());
+	_runPoll.store(false);
+}
+catch (...)
+{
+	LogException(__FUNCTION__, nullptr);
+	_runPoll.store(false);
 }
 
 EduMFA::~EduMFA()

@@ -70,7 +70,9 @@ void ParseVersionString(const std::string& version, EduMFAResponse& response)
 	}
 
 	// Improved regex: matches 3.10, 3.10.dev1, 3.10.2, 3.10.2.beta, 3.10.2dev1, etc.
-	std::regex re(R"(^\s*(\d+)\.(\d+)(?:\.(\d+))?(?:[.\-]?([a-zA-Z0-9][a-zA-Z0-9._-]*))?\s*$)");
+	// At most 9 digits per number, so stoi can't overflow.
+	static const std::regex re(
+		R"(^\s*(\d{1,9})\.(\d{1,9})(?:\.(\d{1,9}))?(?:[.\-]?([a-zA-Z0-9][a-zA-Z0-9._-]*))?\s*$)");
 	std::smatch match;
 	if (std::regex_match(mainVersion, match, re))
 	{
@@ -91,32 +93,33 @@ void ParseVersionString(const std::string& version, EduMFAResponse& response)
 	response.eduMFAVersionSuffix = suffix;
 }
 
-int GetIntOrZero(json& input, string fieldName)
+// The Get*Or* helpers never throw. Non-objects and missing or wrong-typed fields return the default.
+int GetIntOrZero(const json& input, const string& fieldName)
 {
-	auto& t = input[fieldName];
-	if (t.is_number_integer())
+	auto it = input.find(fieldName);
+	if (it != input.end() && it->is_number_integer())
 	{
-		return t.get<int>();
+		return it->get<int>();
 	}
 	return 0;
 }
 
-string GetStringOrEmpty(json& input, string fieldName)
+string GetStringOrEmpty(const json& input, const string& fieldName)
 {
-	auto& t = input[fieldName];
-	if (t.is_string())
+	auto it = input.find(fieldName);
+	if (it != input.end() && it->is_string())
 	{
-		return t.get<string>();
+		return it->get<string>();
 	}
 	return "";
 }
 
-bool GetBoolOrFalse(json& input, string fieldName)
+bool GetBoolOrFalse(const json& input, const string& fieldName)
 {
-	auto& t = input[fieldName];
-	if (t.is_boolean())
+	auto it = input.find(fieldName);
+	if (it != input.end() && it->is_boolean())
 	{
-		return t.get<bool>();
+		return it->get<bool>();
 	}
 	return false;
 }
@@ -133,23 +136,17 @@ json ParseJson(std::string input)
 		EDUMFADebug(e.what());
 		return nullptr;
 	}
+	// Callers index into the root with operator[], which throws on non-objects
+	if (!jRoot.is_object())
+	{
+		EDUMFADebug("JSON root is not an object");
+		return nullptr;
+	}
 	return jRoot;
 }
 
-HRESULT JsonParser::ParseResponse(std::string serverResponse, EduMFAResponse& response)
+static HRESULT ParseResponseObject(json& jRoot, EduMFAResponse& response)
 {
-	EDUMFADebug(__FUNCTION__);
-	json jRoot;
-	try
-	{
-		jRoot = json::parse(serverResponse);
-	}
-	catch (const json::parse_error& e)
-	{
-		EDUMFADebug(e.what());
-		return EDUMFA_JSON_PARSE_ERROR;
-	}
-
 	if (jRoot.contains("result"))
 	{
 		auto& jResult = jRoot["result"];
@@ -177,7 +174,7 @@ HRESULT JsonParser::ParseResponse(std::string serverResponse, EduMFAResponse& re
 		if (jResult.contains("error"))
 		{
 			auto& jError = jResult["error"];
-			response.errorCode = jError["code"].get<int>();
+			response.errorCode = GetIntOrZero(jError, "code");
 			response.errorMessage = GetStringOrEmpty(jError, "message");
 		}
 	}
@@ -246,15 +243,15 @@ HRESULT JsonParser::ParseResponse(std::string serverResponse, EduMFAResponse& re
 						json value = item.value();
 						if (key == "residentKey")
 						{
-							registrationRequest.residentKey = value.get<std::string>() == "required";
+							registrationRequest.residentKey = value == "required";
 						}
 						else if (key == "userVerification")
 						{
-							registrationRequest.userVerification = value.get<std::string>() == "required";
+							registrationRequest.userVerification = value == "required";
 						}
 						else if (key == "requireResidentKey")
 						{
-							registrationRequest.residentKey = value.get<bool>();
+							registrationRequest.residentKey = value.is_boolean() && value.get<bool>();
 						}
 					}
 				}
@@ -269,15 +266,16 @@ HRESULT JsonParser::ParseResponse(std::string serverResponse, EduMFAResponse& re
 				{
 					for (const auto& item : pubKeyCredParams)
 					{
-						if (item.is_object())
+						// COSE alg 0 is reserved, so 0 means missing
+						const std::string type = GetStringOrEmpty(item, "type");
+						const int alg = GetIntOrZero(item, "alg");
+						if (!type.empty() && alg != 0)
 						{
-							std::string type = item.at("type").get<std::string>();
-							int alg = item.at("alg").get<int>();
 							registrationRequest.pubKeyCredParams.emplace_back(type, alg);
 						}
 						else
 						{
-							EDUMFADebug("Warning: Found non-object element in pubKeyCredParams array.");
+							EDUMFADebug("Warning: Skipping malformed element in pubKeyCredParams array.");
 						}
 					}
 				}
@@ -310,7 +308,10 @@ HRESULT JsonParser::ParseResponse(std::string serverResponse, EduMFAResponse& re
 						ac.type = GetStringOrEmpty(tmp, "type");
 						for (auto& transport : tmp["transports"])
 						{
-							ac.transports.push_back(transport.get<string>());
+							if (transport.is_string())
+							{
+								ac.transports.push_back(transport.get<string>());
+							}
 						}
 						allowCredentials.push_back(ac);
 					}
@@ -345,12 +346,34 @@ HRESULT JsonParser::ParseResponse(std::string serverResponse, EduMFAResponse& re
 	}
 
 	// Version
-	if (jRoot.contains("versionnumber") && !jRoot["versionnumber"].is_null())
+	// Without a version the response keeps its default
+	const std::string version = GetStringOrEmpty(jRoot, "versionnumber");
+	if (!version.empty())
 	{
-		ParseVersionString(jRoot["versionnumber"].get<std::string>(), response);
+		ParseVersionString(version, response);
 	}
 
 	return S_OK;
+}
+
+HRESULT JsonParser::ParseResponse(std::string serverResponse, EduMFAResponse& response)
+{
+	EDUMFADebug(__FUNCTION__);
+	auto jRoot = ParseJson(serverResponse);
+	if (jRoot == nullptr) return EDUMFA_JSON_PARSE_ERROR;
+
+	// An unexpected structure throws, for example operator[] on a non-object. Treat that as a malformed response.
+	try
+	{
+		return ParseResponseObject(jRoot, response);
+	}
+	catch (const std::exception& e)
+	{
+		EDUMFAError("Malformed server response: " + std::string(e.what()));
+		// Reset the half-parsed response, because callers may still read it
+		response = EduMFAResponse{};
+		return EDUMFA_JSON_PARSE_ERROR;
+	}
 }
 
 std::string JsonParser::PrettyFormatJson(std::string input)
@@ -386,19 +409,33 @@ bool JsonParser::IsStillActiveOfflineToken(const std::string& input)
 		auto& jResult = jRoot["result"];
 		if (jResult.contains("error"))
 		{
-			auto& jError = jResult["error"];
-			if (jError.contains("code"))
-			{
-				return jError["code"].get<int>() != 905;
-			}
+			return GetIntOrZero(jResult["error"], "code") != 905;
 		}
 	}
 
 	return true;
 }
 
+// Skips non-string values
+static void ReadOfflineOTPs(const json& jResponse, OfflineData& data)
+{
+	for (const auto& item : jResponse.items())
+	{
+		if (item.value().is_string())
+		{
+			data.offlineOTPs.try_emplace(item.key(), item.value().get<string>());
+		}
+	}
+}
+
 HRESULT ParseOfflineDataItem(json jRoot, OfflineData& data)
 {
+	if (!jRoot.is_object())
+	{
+		EDUMFADebug("Offline data item is not an object");
+		return EDUMFA_JSON_PARSE_ERROR;
+	}
+
 	// General info independent of token type
 	data.refilltoken = GetStringOrEmpty(jRoot, "refilltoken");
 	data.username = GetStringOrEmpty(jRoot, "username");
@@ -426,7 +463,7 @@ HRESULT ParseOfflineDataItem(json jRoot, OfflineData& data)
 
 	// Token type specific info
 	auto& response = jRoot["response"];
-	if (response == nullptr)
+	if (!response.is_object())
 	{
 		EDUMFADebug("Offline data item did not contain 'response'");
 		return EDUMFA_JSON_PARSE_ERROR;
@@ -443,34 +480,19 @@ HRESULT ParseOfflineDataItem(json jRoot, OfflineData& data)
 	}
 	else // HOTP
 	{
-		for (const auto& item : response.items())
-		{
-			string key = item.key();
-			string value = item.value();
-			data.offlineOTPs.try_emplace(key, value);
-		}
+		ReadOfflineOTPs(response, data);
 		// count (max stored otps)
-		try
+		const std::string count = GetStringOrEmpty(jRoot, "count");
+		if (!count.empty())
 		{
-			if (jRoot["count"].is_string())
+			try
 			{
-				try
-				{
-					data.count = stoi(jRoot["count"].get<std::string>());
-				}
-				catch (const std::invalid_argument& e)
-				{
-					EDUMFADebug(e.what());
-				}
-				catch (const std::out_of_range& e)
-				{
-					EDUMFADebug(e.what());
-				}
+				data.count = stoi(count);
 			}
-		}
-		catch (const json::type_error& e)
-		{
-			EDUMFADebug(e.what());
+			catch (const std::exception& e)
+			{
+				EDUMFADebug(e.what());
+			}
 		}
 	}
 
@@ -558,7 +580,7 @@ std::vector<OfflineData> JsonParser::ParseResponseForOfflineData(std::string ser
 	if (jRoot == nullptr) return ret;
 
 	auto& jAuthItems = jRoot["auth_items"];
-	if (jAuthItems == nullptr) return ret;
+	if (!jAuthItems.is_object()) return ret;
 
 	// Get the serial to add to the data
 	string serial = GetStringOrEmpty(jRoot["detail"], "serial");
@@ -623,15 +645,9 @@ HRESULT JsonParser::ParseRefillResponse(const std::string& in, const std::string
 
 	if (jOffline == nullptr) return EDUMFA_JSON_PARSE_ERROR;
 
-	if (jOffline.contains("response"))
+	if (jOffline.contains("response") && jOffline["response"].is_object())
 	{
-		auto& jResponse = jOffline["response"];
-		for (const auto& jItem : jResponse.items())
-		{
-			string key = jItem.key();
-			string value = jItem.value();
-			data.offlineOTPs.try_emplace(key, value);
-		}
+		ReadOfflineOTPs(jOffline["response"], data);
 	}
 	else
 	{

@@ -1,3 +1,31 @@
+# Version 4.0.0 2026-12-11
+First release of the eduMFA Credential Provider, forked from the privacyIDEA Credential Provider 3.8.0.
+
+## Breaking changes
+* The Credential Provider is renamed from privacyIDEA to eduMFA. It reads its configuration from `HKLM\SOFTWARE\eduMFA\credentials-provider` instead of `HKLM\SOFTWARE\Netknights GmbH\PrivacyIDEA-CP` and writes its log to `C:\EduMFACredentialProviderLog.txt`. The installer does not carry over settings from a privacyIDEA Credential Provider installation.
+* The installer no longer ships the VC runtime. The DLLs link the CRT statically.
+* Usernameless login with passkeys, enrolling WebAuthn tokens and offline FIDO are removed. eduMFA offers usernameless login and enrollment only to administrators and has no offline WebAuthn.
+* On machines that are not joined to a domain, the Credential Provider uses the computer name as the logon domain instead of the workgroup name. A `realm-mapping` entry for the workgroup name no longer matches. Map the computer name instead.
+* The installer writes `trusted_rpids` as a comma separated `REG_SZ`, because it cannot read a `REG_MULTI_SZ` back into its dialog. The Credential Provider still reads a `REG_MULTI_SZ`, for example from a GPO. When upgrading from a build that wrote a `REG_MULTI_SZ`, enter the RP IDs again in the installer, or the allowlist is removed.
+
+## Features
+* FIDO authentication with eduMFA WebAuthn tokens ([#8](https://github.com/eduMFA/edumfa-credential-provider/issues/8)). The Credential Provider answers WebAuthn challenges in the second step.
+* Cancel at the security key prompt aborts the pending request. A touch afterwards no longer logs in.
+* The installer asks for the server port. The server path field is empty by default.
+
+## Fixes
+* Exceptions in COM entry points and in the push poll thread no longer escape into LogonUI.
+* Malformed JSON from the server, empty or wrong-typed `REG_MULTI_SZ` values and out-of-range numbers in the configuration no longer crash the login.
+* Fixed use-after-free bugs and dangling pointers in the translated field labels, the credential events pointer and the error message out-params.
+* Fixed a crash on machines that are not joined to a domain.
+* Fixed offline OTP replay and an empty shadow record after a failed refill.
+* The Credential Provider zeroes password buffers before freeing them. It logs password change fields only when `log_sensitive` is set.
+* The HTTP client closes WinHTTP handles on every return path. The CredUI serialization now uses `CoTaskMemAlloc`, the allocator Windows expects.
+
+## Build
+* GitHub Actions builds the MSI. SignPath signs release MSIs with a certificate from SignPath Foundation.
+* CI checks formatting with clang-format and runs clang-tidy.
+
 # Version 3.8.0 2026-02-26
 ## Features
 * Security Key PIN setup is now possible before registration, if the key does not have a PIN set yet.

@@ -137,7 +137,11 @@ HRESULT CCredential::Initialize(
 			wstrPassword = std::wstring(password);
 		}
 
-		CoTaskMemFree(pwzProtectedPassword);
+		if (pwzProtectedPassword != nullptr)
+		{
+			SecureZeroMemory(pwzProtectedPassword, (wcslen(pwzProtectedPassword) + 1) * sizeof(wchar_t));
+			CoTaskMemFree(pwzProtectedPassword);
+		}
 	}
 
 	EDUMFADebug(L"Username from provider: " + (wstrUsername.empty() ? L"empty" : wstrUsername));
@@ -527,11 +531,21 @@ HRESULT CCredential::SetStringValue(__in DWORD dwFieldID, __in PCWSTR pwz)
 {
 	HRESULT hr = S_OK;
 
+	if (dwFieldID >= FID_NUM_FIELDS)
+	{
+		return E_INVALIDARG;
+	}
+
 	const CREDENTIAL_PROVIDER_FIELD_TYPE fieldType = _rgCredProvFieldDescriptors[dwFieldID].cpft;
-	if (dwFieldID < FID_NUM_FIELDS && (CPFT_EDIT_TEXT == fieldType || CPFT_PASSWORD_TEXT == fieldType))
+	if (CPFT_EDIT_TEXT == fieldType || CPFT_PASSWORD_TEXT == fieldType)
 	{
 		PWSTR* ppwszStored = &_rgFieldStrings[dwFieldID];
-		CoTaskMemFree(*ppwszStored);
+		if (*ppwszStored != nullptr)
+		{
+			// May hold a password
+			SecureZeroMemory(*ppwszStored, (wcslen(*ppwszStored) + 1) * sizeof(wchar_t));
+			CoTaskMemFree(*ppwszStored);
+		}
 		hr = SHStrDupW(pwz, ppwszStored);
 
 		if (dwFieldID == FID_USERNAME)
@@ -2778,21 +2792,41 @@ HBITMAP CCredential::CreateBitmapFromBase64PNG(const std::wstring& base64)
 	}
 
 	Gdiplus::GdiplusStartupInput gdiplusStartupInput;
-	ULONG_PTR gdiplusToken;
-	Gdiplus::GdiplusStartup(&gdiplusToken, &gdiplusStartupInput, NULL);
-	IStream* stream = NULL;
-	CreateStreamOnHGlobal(NULL, TRUE, &stream);
-	stream->Write(binaryData.data(), binaryDataSize, NULL);
-	Gdiplus::Bitmap* bitmap = Gdiplus::Bitmap::FromStream(stream);
-	HBITMAP hBitmap;
-	const auto status = bitmap->GetHBITMAP(Gdiplus::Color::White, &hBitmap);
-	if (status != Gdiplus::Status::Ok)
+	ULONG_PTR gdiplusToken = 0;
+	const auto startupStatus = Gdiplus::GdiplusStartup(&gdiplusToken, &gdiplusStartupInput, NULL);
+	if (startupStatus != Gdiplus::Status::Ok)
 	{
-		EDUMFAError("Getting bitmap failed, gdiplus status: " + to_string(status));
-		hBitmap = nullptr;
+		EDUMFAError("GdiplusStartup failed, gdiplus status: " + to_string(startupStatus));
+		return nullptr;
 	}
-	delete bitmap;
-	stream->Release();
+
+	HBITMAP hBitmap = nullptr;
+	IStream* stream = nullptr;
+	HRESULT hr = CreateStreamOnHGlobal(NULL, TRUE, &stream);
+	if (SUCCEEDED(hr) && stream != nullptr)
+	{
+		hr = stream->Write(binaryData.data(), binaryDataSize, NULL);
+		Gdiplus::Bitmap* bitmap = SUCCEEDED(hr) ? Gdiplus::Bitmap::FromStream(stream) : nullptr;
+		if (bitmap != nullptr && bitmap->GetLastStatus() == Gdiplus::Status::Ok)
+		{
+			const auto status = bitmap->GetHBITMAP(Gdiplus::Color::White, &hBitmap);
+			if (status != Gdiplus::Status::Ok)
+			{
+				EDUMFAError("Getting bitmap failed, gdiplus status: " + to_string(status));
+				hBitmap = nullptr;
+			}
+		}
+		else
+		{
+			EDUMFAError("Failed to decode image: " + Convert::LongToHexString(hr));
+		}
+		if (bitmap != nullptr) delete bitmap;
+		stream->Release();
+	}
+	else
+	{
+		EDUMFAError("CreateStreamOnHGlobal failed: " + Convert::LongToHexString(hr));
+	}
 	Gdiplus::GdiplusShutdown(gdiplusToken);
 	return hBitmap;
 }

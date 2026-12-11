@@ -21,6 +21,7 @@
 #include <fido/es256.h>
 #include <memory>
 #include <algorithm>
+#include <cctype>
 #include <fido/credman.h>
 #include <iomanip>
 #include <sstream>
@@ -105,7 +106,11 @@ static int EcKeyFromCBOR(const std::string& cborPubKey, EC_KEY** ecKey, int* alg
 {
 	int res = FIDO_OK;
 	std::vector<unsigned char> pubKeyBytes;
-	if (cborPubKey.length() % 2 == 0)
+	// base64url can also have even length, so require all hex digits too
+	bool isHex = cborPubKey.length() % 2 == 0 && std::all_of(cborPubKey.begin(), cborPubKey.end(), [](unsigned char c) {
+					 return std::isxdigit(c) != 0;
+				 });
+	if (isHex)
 	{
 		// hex encoded
 		pubKeyBytes = Convert::HexToBytes(cborPubKey);
@@ -295,6 +300,10 @@ static int GetAssert(
 {
 	int res = FIDO_OK;
 	auto dev = OpenFidoDevice(devicePath, res);
+	if (!dev || res != FIDO_OK)
+	{
+		return res != FIDO_OK ? res : FIDO_ERR_INTERNAL;
+	}
 
 	// Create assertion
 	if ((*assert = fido_assert_new()) == NULL)
@@ -397,14 +406,11 @@ inline bool CborAddItemToMap(
 	pair.key = cbor_key;
 	pair.value = cbor_value;
 
-	if (!cbor_map_add(map, pair))
-	{
-		cbor_decref(&cbor_key);
-		cbor_decref(&cbor_value);
-		return false;
-	}
-
-	return true;
+	// cbor_map_add takes its own references, release ours either way
+	bool added = cbor_map_add(map, pair);
+	cbor_decref(&cbor_key);
+	cbor_decref(&cbor_value);
+	return added;
 }
 
 inline bool CborAddBytesToMap(cbor_item_t* map, const std::string& key, const std::vector<unsigned char>& value)
@@ -466,14 +472,11 @@ inline bool CborAddMapToMap(cbor_item_t* destMap, const std::string& key, cbor_i
 	pair.key = cbor_key;
 	pair.value = srcMapCopy;
 
-	if (!cbor_map_add(destMap, pair))
-	{
-		cbor_decref(&cbor_key);
-		cbor_decref(&srcMapCopy);
-		return false;
-	}
-
-	return true;
+	// cbor_map_add takes its own references, release ours either way
+	bool added = cbor_map_add(destMap, pair);
+	cbor_decref(&cbor_key);
+	cbor_decref(&srcMapCopy);
+	return added;
 }
 
 inline cbor_item_t* CborMapFromBytes(const std::vector<unsigned char>& data)
@@ -616,6 +619,11 @@ std::vector<std::string> FIDODevice::GetRpIds(std::string pin) const
 	std::vector<std::string> ret;
 	int res = FIDO_OK;
 	auto dev = OpenFidoDevice(_path, res);
+	if (!dev || res != FIDO_OK)
+	{
+		EDUMFAError("Failed to open FIDO device: " + std::string(fido_strerr(res)) + " code: " + std::to_string(res));
+		return ret;
+	}
 
 	fido_credman_rp_t* rp = fido_credman_rp_new();
 	if (!rp)
@@ -653,7 +661,7 @@ std::vector<std::string> FIDODevice::GetUsersForRpId(std::string pin, std::strin
 
 	int res = FIDO_OK;
 	auto dev = OpenFidoDevice(_path, res);
-	if (res != FIDO_OK)
+	if (!dev || res != FIDO_OK)
 	{
 		EDUMFAError("Failed to open FIDO device: " + std::string(fido_strerr(res)) + " code: " + std::to_string(res));
 		return ret; // throw exception
@@ -694,6 +702,10 @@ void FIDODevice::SetPin(const std::string& newPin, const std::string& oldPin)
 	}
 
 	unique_fido_dev_t dev(fido_dev_new());
+	if (!dev)
+	{
+		throw FIDOException(FIDO_ERR_INTERNAL, "fido_dev_new failed.");
+	}
 	int res = fido_dev_open(dev.get(), _path.c_str());
 	if (res != FIDO_OK)
 	{
@@ -1254,11 +1266,19 @@ std::string FIDODevice::BuildAttestationObject(fido_cred_t* cred)
 	std::vector<unsigned char> attStmt(pAttStmt, pAttStmt + attStmtLen);
 	// attStmt is a cbor map already, merge with root map
 	cbor_item_t* attStmtMap = CborMapFromBytes(attStmt);
-	if (!CborAddMapToMap(map, "attStmt", attStmtMap))
+	if (!attStmtMap)
 	{
-		EDUMFAError("Failed to add 'authData' to attestation object CBOR map");
+		EDUMFAError("Failed to parse attStmt as CBOR map");
 		cbor_decref(&map);
-		cbor_decref(&attStmtMap);
+		return {};
+	}
+	// CborAddMapToMap adds a copy, so attStmtMap is released on both paths
+	bool attStmtAdded = CborAddMapToMap(map, "attStmt", attStmtMap);
+	cbor_decref(&attStmtMap);
+	if (!attStmtAdded)
+	{
+		EDUMFAError("Failed to add 'attStmt' to attestation object CBOR map");
+		cbor_decref(&map);
 		return {};
 	}
 

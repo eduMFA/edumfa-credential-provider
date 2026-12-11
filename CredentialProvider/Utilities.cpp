@@ -101,21 +101,23 @@ HRESULT Utilities::KerberosChangePassword(
 
 	HRESULT hr = S_OK;
 
-	WCHAR wsz[64];
-	DWORD cch = ARRAYSIZE(wsz);
+	// Domain is user-controlled, so keep it in a wstring instead of a fixed buffer
+	wstring domainName = domain;
 	BOOL bGetCompName = true;
 
-	if (!domain.empty())
+	if (domainName.empty())
 	{
-		wcscpy_s(wsz, ARRAYSIZE(wsz), domain.c_str());
-	}
-	else
-	{
+		WCHAR wsz[MAX_COMPUTERNAME_LENGTH + 1];
+		DWORD cch = ARRAYSIZE(wsz);
 		bGetCompName = GetComputerNameW(wsz, &cch);
+		if (bGetCompName)
+		{
+			domainName = wsz;
+		}
 	}
 
 	EDUMFADebug(L"User: " + username);
-	EDUMFADebug(L"Domain: " + wstring(wsz));
+	EDUMFADebug(L"Domain: " + domainName);
 	EDUMFADebug(
 		L"Pw old: "
 		+ (_config->piconfig.logPasswords ? passwordOld
@@ -127,7 +129,7 @@ HRESULT Utilities::KerberosChangePassword(
 
 	if (!domain.empty() || bGetCompName)
 	{
-		hr = UnicodeStringInitWithString(wsz, &kcpr.DomainName);
+		hr = UnicodeStringInitWithString(&domainName[0], &kcpr.DomainName);
 		if (SUCCEEDED(hr))
 		{
 			SecureWString secureUsername(username);
@@ -213,26 +215,37 @@ HRESULT Utilities::CredPackAuthentication(
 			}
 			DWORD size = 0;
 			BYTE* rawbits = NULL;
+			const DWORD packFlags = (CREDUIWIN_PACK_32_WOW & credPackFlags) ? CRED_PACK_WOW_BUFFER : 0;
 
 			SecureWString securePassword(password);
 
-			if (!CredPackAuthenticationBufferW(
-					(CREDUIWIN_PACK_32_WOW & credPackFlags) ? CRED_PACK_WOW_BUFFER : 0, domainUsername,
-					securePassword.get(), rawbits, &size))
+			// First call only queries the required size
+			if (CredPackAuthenticationBufferW(packFlags, domainUsername, securePassword.get(), NULL, &size))
 			{
-				// We received the necessary size, let's allocate some rawbits
-				if (GetLastError() == ERROR_INSUFFICIENT_BUFFER)
+				hr = E_UNEXPECTED;
+			}
+			else
+			{
+				const DWORD dwErr = GetLastError();
+				if (dwErr != ERROR_INSUFFICIENT_BUFFER)
 				{
-					rawbits = (BYTE*)HeapAlloc(GetProcessHeap(), 0, size);
-
-					if (!CredPackAuthenticationBufferW(
-							(CREDUIWIN_PACK_32_WOW & credPackFlags) ? CRED_PACK_WOW_BUFFER : 0, domainUsername,
-							securePassword.get(), rawbits, &size))
+					hr = HRESULT_FROM_WIN32(dwErr);
+				}
+				else
+				{
+					// LogonUI frees rgbSerialization with CoTaskMemFree
+					const DWORD cbAlloc = size;
+					rawbits = static_cast<BYTE*>(CoTaskMemAlloc(cbAlloc));
+					if (!rawbits)
 					{
-						HeapFree(GetProcessHeap(), 0, rawbits);
-						HeapFree(GetProcessHeap(), 0, domainUsername);
-
+						hr = E_OUTOFMEMORY;
+					}
+					else if (!CredPackAuthenticationBufferW(
+								 packFlags, domainUsername, securePassword.get(), rawbits, &size))
+					{
 						hr = HRESULT_FROM_WIN32(GetLastError());
+						SecureZeroMemory(rawbits, cbAlloc);
+						CoTaskMemFree(rawbits);
 					}
 					else
 					{
@@ -240,12 +253,9 @@ HRESULT Utilities::CredPackAuthentication(
 						pcpcs->cbSerialization = size;
 					}
 				}
-				else
-				{
-					HeapFree(GetProcessHeap(), 0, domainUsername);
-					hr = HRESULT_FROM_WIN32(GetLastError());
-				}
 			}
+
+			HeapFree(GetProcessHeap(), 0, domainUsername);
 
 			if (SUCCEEDED(hr))
 			{
@@ -480,11 +490,14 @@ HRESULT Utilities::CopyInputFields()
 HRESULT Utilities::CopyPasswordChangeFields()
 {
 	_config->credential.password = _config->provider.field_strings[FID_PASSWORD];
-	EDUMFADebug(L"Old pw: " + _config->credential.password);
 	_config->credential.newPassword1 = _config->provider.field_strings[FID_NEW_PASS_1];
-	EDUMFADebug(L"new pw1: " + _config->credential.newPassword1);
 	_config->credential.newPassword2 = _config->provider.field_strings[FID_NEW_PASS_2];
-	EDUMFADebug(L"New pw2: " + _config->credential.newPassword2);
+	if (_config->piconfig.logPasswords)
+	{
+		EDUMFADebug(L"Old pw: " + _config->credential.password);
+		EDUMFADebug(L"new pw1: " + _config->credential.newPassword1);
+		EDUMFADebug(L"New pw2: " + _config->credential.newPassword2);
+	}
 	return S_OK;
 }
 

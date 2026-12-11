@@ -39,6 +39,10 @@ public:
 			{
 				EDUMFADebug(e.what());
 			}
+			catch (const std::out_of_range& e)
+			{
+				EDUMFADebug(e.what());
+			}
 		}
 
 		return lowestKey;

@@ -448,6 +448,10 @@ bool OfflineHandler::PBKDF2SHA512Verify(std::wstring password, std::string store
 	{
 		EDUMFADebug(e.what());
 	}
+	catch (const out_of_range& e)
+	{
+		EDUMFADebug(e.what());
+	}
 	// Skip $algorithm
 	GetNextValue(storedValue);
 

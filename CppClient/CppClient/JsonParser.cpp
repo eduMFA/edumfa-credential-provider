@@ -462,6 +462,10 @@ HRESULT ParseOfflineDataItem(json jRoot, OfflineData& data)
 				{
 					EDUMFADebug(e.what());
 				}
+				catch (const std::out_of_range& e)
+				{
+					EDUMFADebug(e.what());
+				}
 			}
 		}
 		catch (const json::type_error& e)

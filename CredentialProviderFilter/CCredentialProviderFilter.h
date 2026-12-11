@@ -32,11 +32,11 @@ public:
 	//This section contains some COM boilerplate code
 
 	// IUnknown
-	STDMETHOD_(ULONG, AddRef)() { return _cRef++; }
+	STDMETHOD_(ULONG, AddRef)() { return InterlockedIncrement(&_cRef); }
 
 	STDMETHOD_(ULONG, Release)()
 	{
-		LONG cRef = _cRef--;
+		LONG cRef = InterlockedDecrement(&_cRef);
 		if (!cRef)
 		{
 			delete this;

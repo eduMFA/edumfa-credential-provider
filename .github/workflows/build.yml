@@ -172,5 +172,10 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           files: signed/**/*.msi
+          # SignPath Foundation terms require the code signing policy on every release page.
+          body: |
+            See the [changelog](https://github.com/eduMFA/edumfa-credential-provider/blob/main/Changelog.md) for details.
+
+            Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). See the [code signing policy](https://github.com/eduMFA/edumfa-credential-provider#code-signing-policy).
           generate_release_notes: true
           fail_on_unmatched_files: true

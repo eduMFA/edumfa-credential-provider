@@ -1,3 +1,26 @@
+# Version 4.0.0 2026-12-11
+First release of the eduMFA Credential Provider, forked from the privacyIDEA Credential Provider 3.8.0.
+
+## Breaking changes
+* The Credential Provider is renamed from privacyIDEA to eduMFA. It reads its configuration from `HKLM\SOFTWARE\eduMFA\credentials-provider` instead of `HKLM\SOFTWARE\Netknights GmbH\PrivacyIDEA-CP` and writes its log to `C:\EduMFACredentialProviderLog.txt`. The installer does not carry over settings from a privacyIDEA Credential Provider installation.
+* The installer no longer ships the VC runtime. The DLLs link the CRT statically.
+
+## Known issues
+* FIDO/WebAuthn authentication is not yet implemented for eduMFA. It will follow in the next release ([#8](https://github.com/eduMFA/edumfa-credential-provider/issues/8)).
+
+## Fixes
+* Exceptions in COM entry points and in the push poll thread no longer escape into LogonUI.
+* Malformed JSON from the server, empty or wrong-typed `REG_MULTI_SZ` values and out-of-range numbers in the configuration no longer crash the login.
+* Fixed use-after-free bugs and dangling pointers in the translated field labels, the credential events pointer and the error message out-params.
+* Fixed a crash on machines that are not joined to a domain.
+* Fixed offline OTP replay and an empty shadow record after a failed refill.
+* The Credential Provider zeroes password buffers before freeing them. It logs password change fields only when `log_sensitive` is set.
+* The HTTP client closes WinHTTP handles on every return path. The CredUI serialization now uses `CoTaskMemAlloc`, the allocator Windows expects.
+
+## Build
+* GitHub Actions builds the MSI. SignPath signs release MSIs with a certificate from SignPath Foundation.
+* CI checks formatting with clang-format and runs clang-tidy.
+
 # Version 3.8.0 2026-02-26
 ## Features
 * Security Key PIN setup is now possible before registration, if the key does not have a PIN set yet.

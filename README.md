@@ -22,7 +22,7 @@ The Credential Provider communicates with the eduMFA authentication system via R
 
 ### Known Issues
 
-* FIDO/WebAuthn authentication is currently broken and needs to be fixed. This is tracked in [#8](https://github.com/eduMFA/edumfa-credential-provider/issues/8).
+* FIDO/WebAuthn authentication is not yet implemented for eduMFA. It will follow in the next release. Issue [#8](https://github.com/eduMFA/edumfa-credential-provider/issues/8) tracks the work.
 
 ### Documentation
 

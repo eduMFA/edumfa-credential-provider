@@ -163,7 +163,7 @@ Customizing Texts
 
 Starting with version 3.7.0 of the Credential Provider, you can customize all texts used by the Credential Provider. You can also modify or add translations.
 
-The translation files are installed to ``C:\ProgramData\eduMFA\eduMFA Credential Provider\locales``. To edit these files, you need to change their permissions, or use "Take Ownership".
+The translation files are installed to ``C:\ProgramData\Helsinki Systems GmbH\eduMFA Credential Provider\locales``. To edit these files, you need to change their permissions, or use "Take Ownership".
 
 In previous versions of the Credential Provider, you could specify custom texts for specific UI elements. These settings have been superseded by the translation and customization system.
 
@@ -247,6 +247,10 @@ In scenarios where the eduMFA Credential Provider is to be used for RDP connecti
 ----
 FIDO
 ----
+
+.. warning::
+   FIDO/WebAuthn authentication against eduMFA is currently broken, because the eduMFA WebAuthn API differs from privacyIDEA's.
+   This is tracked in `#8 <https://github.com/eduMFA/edumfa-credential-provider/issues/8>`_.
 
 The Credential Provider supports FIDO Authentication without EntraID. Starting with version 3.7.0, it also supports FIDO in RDP scenarios by using Windows Hello.
 
@@ -367,7 +371,7 @@ Logging
 
 **debug_log**
 
-Set to ``1`` if you want the eduMFA Credential Provider to write a detailed log file, which is helpful when reporting bugs. The log file is located at ``C:\PICredentialProviderLog.txt``. If this setting is disabled, actual errors are still written to the log file.
+Set to ``1`` if you want the eduMFA Credential Provider to write a detailed log file, which is helpful when reporting bugs. The log file is located at ``C:\EduMFACredentialProviderLog.txt``. If this setting is disabled, actual errors are still written to the log file.
 
 **log_sensitive**
 

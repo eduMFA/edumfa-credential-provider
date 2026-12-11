@@ -1,7 +1,7 @@
 .. _introduction:
 
 Introduction
-===========
+============
 
 The eduMFA Credential Provider is a tool to improve the logon security
 of your Windows Desktops, Servers and Windows Terminal Servers.

@@ -216,10 +216,6 @@ public:
 		CREDENTIAL_PROVIDER_USAGE_SCENARIO cpu = CPUS_INVALID;
 		DWORD credPackFlags = 0;
 
-		// Possibly read-write
-		PWSTR* status_text = nullptr;
-		CREDENTIAL_PROVIDER_STATUS_ICON* status_icon = nullptr;
-
 		// Read-only
 		wchar_t** field_strings = nullptr;
 	} provider;

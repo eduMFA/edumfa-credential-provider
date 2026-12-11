@@ -29,9 +29,9 @@ If you want to deploy the eduMFA Credential Provider to a lot of targets with au
 to configure it automatically:
 1. You can set the properties of the installer via command line: ``c:\> msiexec /i yourmsi.msi THEPROPERTYNAME=valueofproperty``.
 The properties are usually the registry entry name in all caps, so two_step_send_password would be TWO_STEP_SEND_PASSWORD.
-A list of properties can be found `Link here https://github.com/eduMFA/edumfa-credential-provider/blob/master/WiXSetup/Product.wxs#L284`_
+A list of properties can be found `here <https://github.com/eduMFA/edumfa-credential-provider/blob/main/WiXSetup/Product.wxs#L64>`_
 
-2. Use the `Link Orca/SuperOrca Tool https://www.heise.de/download/product/superorca-56658`_ to prepare a MSI with the properties set:
+2. Use the `Orca/SuperOrca Tool <https://www.heise.de/download/product/superorca-56658>`_ to prepare a MSI with the properties set:
 .. image:: /install_images/orca.png
 
 3. Automate the manual installation described in the next paragraph.

@@ -48,27 +48,13 @@ public:
 		return lowestKey;
 	}
 
-	bool operator==(const OfflineData& other) const noexcept
-	{
-		return username == other.username && serial == other.serial && refilltoken == other.refilltoken;
-	}
-
 	std::string username = "";
 	std::string serial = "";
 	std::string refilltoken = "";
 
-	// HOTP
 	std::map<std::string, std::string> offlineOTPs;
 	int rounds = 10000;
 	int count = 0; // Max OTPs that will be stored offline
 
-	// WebAuthn
-	std::string pubKey;
-	std::string credId;
-	std::string rpId;
-	std::string userId;
-
 	time_t expiration = 0;
-
-	bool isWebAuthn() const noexcept { return !pubKey.empty() && !credId.empty() && !rpId.empty(); }
 };

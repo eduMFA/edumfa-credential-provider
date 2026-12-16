@@ -1,6 +1,7 @@
 /* * * * * * * * * * * * * * * * * * * * *
 **
 ** Copyright 2025 NetKnights GmbH
+** Copyright 2026 Helsinki Systems GmbH
 ** Author: Nils Behlen
 **
 **    Licensed under the Apache License, Version 2.0 (the "License");
@@ -20,9 +21,7 @@
 #pragma once
 #include "FIDOSignRequest.h"
 #include "FIDOSignResponse.h"
-#include "OfflineData.h"
-#include "FIDORegistrationRequest.h"
-#include "FIDORegistrationResponse.h"
+#include <Windows.h>
 #include <string>
 #include <fido.h>
 #include <vector>
@@ -31,10 +30,6 @@
 constexpr auto fidoFlags = FIDO_DISABLE_U2F_FALLBACK | FIDO_DEBUG;
 
 constexpr HRESULT FIDO_DEVICE_ERR_TX = (HRESULT)0x88809089;
-
-constexpr auto OFFLINE_CHALLENGE_SIZE = 64;
-
-constexpr HRESULT FIDO_PINS_DO_NOT_MATCH = (HRESULT)0x88809091;
 
 class FIDODevice
 {
@@ -45,55 +40,30 @@ public:
 	FIDODevice(const fido_dev_info_t* devinfo, bool log = true);
 	FIDODevice() = default;
 
+	// Returns a libfido2 error code
 	int Sign(
 		const FIDOSignRequest& signRequest,
 		const std::string& origin,
 		const std::string& pin,
 		FIDOSignResponse& signResponse) const;
 
-	int SignAndVerifyAssertion(
-		const std::vector<OfflineData>& offlineData,
-		const std::string& origin,
-		const std::string& pin,
-		std::string& serialUsed) const;
-
-	std::optional<FIDORegistrationResponse> Register(
-		const FIDORegistrationRequest& registration,
-		const std::string& pin);
-
 	std::string GetPath() const { return _path; }
-	std::string GetManufacturer() const { return _manufacturer; }
 	std::string GetProduct() const { return _product; }
 	bool HasPin() const noexcept { return _hasPin; }
 	bool IsWinHello() const noexcept { return _isWinHello; }
-	bool HasUV() const noexcept { return _hasUV; }
-
-	static std::string GenerateRandomAsBase64URL(long size);
 
 	std::string ToString() const;
 
-	std::vector<std::string> GetRpIds(std::string pin) const;
-
-	std::vector<std::string> GetUsersForRpId(std::string pin, std::string rpId) const;
-
-	void SetPin(const std::string& newPin, const std::string& oldPin = "");
-
 	bool libfidoDebug = false; // Enable libfido2 debug logging which will be redirected to EDUMFADebug
 
+private:
+	void ReadFirmwareVersion(fido_dev_t* dev);
 	std::string GetFirmwareVersionString() const;
 
-private:
-	int GetDeviceInfo();
-
-	std::string BuildAttestationObject(fido_cred_t* cred);
 	uint64_t _firmwareVersion = 0;
 	std::string _path;
 	std::string _manufacturer;
 	std::string _product;
 	bool _hasPin = false;
 	bool _isWinHello = false;
-	bool _hasUV = false;
-	std::vector<int> _supportedAlgorithms;
-	int64_t _remainingResidentKeys = -1;
-	bool _newPinRequired = false;
 };

@@ -10,13 +10,7 @@ enum class Mode
 	USERNAMEPASSWORD = 12, // Required for send_pass.
 
 	EDUMFA = 13,
-	SEC_KEY_ANY = 15,
-	PASSKEY = 16,
 
-	SEC_KEY_REG = 17,
-	SEC_KEY_REG_PIN = 18,
-	SEC_KEY_SET_PIN = 19,
-	SEC_KEY_SELECT_USER = 20,
 	SEC_KEY_PIN = 21,
 	SEC_KEY_NO_PIN = 22,    // Requires reset with autoLogon to get to CCredential::Connect directly
 	SEC_KEY_NO_DEVICE = 23, // Requires reset with autoLogon to get to CCredential::Connect directly
@@ -25,4 +19,9 @@ enum class Mode
 template <typename... Modes> constexpr bool IsModeOneOf(Mode mode, Modes... modes) noexcept
 {
 	return ((mode == modes) || ...);
+}
+
+constexpr bool IsSecKeyMode(Mode mode) noexcept
+{
+	return IsModeOneOf(mode, Mode::SEC_KEY_PIN, Mode::SEC_KEY_NO_PIN, Mode::SEC_KEY_NO_DEVICE);
 }

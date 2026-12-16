@@ -449,10 +449,6 @@ HRESULT Utilities::InitializeField(LPWSTR rgFieldStrings[FID_NUM_FIELDS], DWORD 
 		hr = SHStrDupW(EDUMFATranslate(TEXT_RESET_LINK).c_str(), &rgFieldStrings[fieldIndex]);
 		break;
 	}
-	case FID_FIDO_ONLINE: {
-		hr = SHStrDupW(EDUMFATranslate(TEXT_USE_ONLINE_FIDO).c_str(), &rgFieldStrings[fieldIndex]);
-		break;
-	}
 	default: {
 		hr = SHStrDupW(L"", &rgFieldStrings[fieldIndex]);
 		break;

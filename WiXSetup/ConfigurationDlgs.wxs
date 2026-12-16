@@ -186,11 +186,9 @@ This will by default remove all other Credential Providers. It is also required 
             <Dialog Id="FidoDlg" Width="370" Height="270" Title="[ProductName] Setup" NoMinimize="yes">
                 <Control Type="CheckBox" Id="WebAuthnPreferred" Width="270" Height="20" X="20" Y="50" Property="WEBAUTHN_PREFERRED" CheckBoxValue="1" Text="Prefer to use FIDO if available.
 The Credential Provider will be in FIDO mode automatically if possible." />
-                <Control Type="CheckBox" Id="UserVerification" Width="255" Height="17" X="20" Y="80" Property="WEBAUTHN_OFFLINE_NO_PIN" CheckBoxValue="1" Text="Do not request PIN when doing FIDO offline authentications." />
-                <Control Type="CheckBox" Id="DisablePasskey" Width="100" Height="17" X="20" Y="105" Property="DISABLE_PASSKEY" CheckBoxValue="1" Text="Disable Passkey" />
-                <Control Id="TrustedRpidsLabel" Type="Text" X="20" Y="125" Width="290" Height="25" Text="Trusted Relying Party ID (RPID).
+                <Control Id="TrustedRpidsLabel" Type="Text" X="20" Y="80" Width="290" Height="25" Text="Trusted Relying Party ID (RPID).
 Example: yourcompany.com" />
-                <Control Id="TrustedRpidsEdit" Type="Edit" X="20" Y="150" Width="290" Height="17" Property="TRUSTED_RPIDS" />
+                <Control Id="TrustedRpidsEdit" Type="Edit" X="20" Y="105" Width="290" Height="17" Property="TRUSTED_RPIDS" />
                 <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="&amp;Back">
                     <Publish Event="NewDialog" Value="FilterDlg">1</Publish>
                 </Control>

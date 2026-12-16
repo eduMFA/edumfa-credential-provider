@@ -7,9 +7,7 @@ The Credential Provider communicates with the eduMFA authentication system via R
 *This project is a [fork](https://github.com/privacyidea/privacyidea-credential-provider) of the privacyIDEA Credential Provider.*
 
 ### Features
-* FIDO Authentication with Passkey/WebAuthn
-    - Usernameless
-    - Offline
+* FIDO authentication with WebAuthn tokens
     - With RDP
 * Push Token with the [eduMFA Authenticator App](https://github.com/eduMFA/authenticator)
 * OTP Token like HOTP, TOTP, Email or SMS

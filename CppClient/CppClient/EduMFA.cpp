@@ -23,40 +23,11 @@
 #include "Convert.h"
 #include <thread>
 #include <stdexcept>
-#include "FIDODevice.h"
 
 using namespace std;
 
 constexpr int POLL_THREAD_TIMEOUT_SECONDS = 300; // 5 minutes
 constexpr int POLL_THREAD_SLEEP_MILLISECONDS = 500;
-
-std::optional<FIDOSignRequest> EduMFA::GetOfflineFIDOSignRequest()
-{
-	std::optional<FIDOSignRequest> ret = std::nullopt;
-
-	auto offlineData = offlineHandler.GetAllFIDOData();
-	if (!offlineData.empty())
-	{
-		FIDOSignRequest signRequest;
-		for (const auto& item : offlineData)
-		{
-			AllowCredential ac;
-			ac.id = item.credId;
-			signRequest.allowCredentials.push_back(ac);
-			if (signRequest.rpId.empty())
-			{
-				signRequest.rpId = item.rpId;
-			}
-			if (signRequest.challenge.empty())
-			{
-				signRequest.challenge = FIDODevice::GenerateRandomAsBase64URL(OFFLINE_CHALLENGE_SIZE);
-			}
-		}
-		ret = signRequest;
-	}
-
-	return ret;
-}
 
 // Check if there is a mapping for the given domain or - if not - a default realm is set
 HRESULT EduMFA::AppendRealm(std::wstring domain, std::map<std::string, std::string>& parameters)
@@ -162,12 +133,24 @@ HRESULT EduMFA::ValidateCheck(
 	const std::map<std::string, std::string>& headers)
 {
 	EDUMFADebug(__FUNCTION__);
-	string strOTP = Convert::ToString(otp);
-
 	map<string, string> parameters = {
-		{ "pass", strOTP },
+		{ "pass", Convert::ToString(otp) },
 	};
+	if (!transactionId.empty())
+	{
+		parameters.try_emplace("transaction_id", transactionId);
+	}
+	return SendValidateCheck(username, domain, upn, std::move(parameters), headers, responseObj);
+}
 
+HRESULT EduMFA::SendValidateCheck(
+	const std::wstring& username,
+	const std::wstring& domain,
+	const std::wstring& upn,
+	std::map<std::string, std::string> parameters,
+	const std::map<std::string, std::string>& headers,
+	EduMFAResponse& responseObj)
+{
 	// Username+Domain/Realm or just UPN
 	if (_config.sendUPN && !upn.empty())
 	{
@@ -177,15 +160,10 @@ HRESULT EduMFA::ValidateCheck(
 	}
 	else
 	{
-		string strUsername = Convert::ToString(username);
-		parameters.try_emplace("user", strUsername);
+		parameters.try_emplace("user", Convert::ToString(username));
 		AppendRealm(domain, parameters);
 	}
 
-	if (!transactionId.empty())
-	{
-		parameters.try_emplace("transaction_id", transactionId);
-	}
 	string response = SendRequestWithFallback(EDUMFA_ENDPOINT_VALIDATE_CHECK, parameters, headers, RequestMethod::POST);
 
 	// If the response is empty, there was an error in the endpoint
@@ -223,99 +201,28 @@ std::string EduMFA::SendRequestWithFallback(
 HRESULT EduMFA::ValidateCheckFIDO(
 	const std::wstring& username,
 	const std::wstring& domain,
-	const FIDOAssertionData& fidoAssertion,
-	std::string clientData,
+	const FIDOSignResponse& signResponse,
 	const std::string& origin,
 	EduMFAResponse& responseObj,
 	const std::string& transactionId,
 	const std::wstring& upn)
 {
-	map<string, string> parameters = { { "pass", "" } };
-
-	// Username+Domain/Realm or just UPN
-	if (_config.sendUPN && !upn.empty())
-	{
-		string strUPN = Convert::ToString(upn);
-		EDUMFADebug("Sending UPN " + strUPN);
-		parameters.try_emplace("user", strUPN);
-	}
-	else
-	{
-		if (!username.empty())
-		{
-			string strUsername = Convert::ToString(username);
-			parameters.try_emplace("user", strUsername);
-		}
-
-		AppendRealm(domain, parameters);
-	}
-
-	if (!transactionId.empty())
-	{
-		parameters.try_emplace("transaction_id", transactionId);
-	}
-	else
+	if (transactionId.empty())
 	{
 		EDUMFAError("Unable to send FIDOSignResponse without transactionId!");
 		return EDUMFA_ERROR_WRONG_PARAMETER;
 	}
 
-	// Add FIDO parameters, each member of the response is a parameter
-	parameters.try_emplace("credentialid", fidoAssertion.credentialid);
-	parameters.try_emplace("clientdata", clientData);
-	parameters.try_emplace("signaturedata", fidoAssertion.signaturedata);
-	parameters.try_emplace("authenticatordata", fidoAssertion.authenticatordata);
-
-	// TODO userhandle, exstensions
-
-	map<string, string> headers = { { "Origin", origin } };
-
-	string response = SendRequestWithFallback(EDUMFA_ENDPOINT_VALIDATE_CHECK, parameters, headers, RequestMethod::POST);
-
-	// If the response is empty, there was an error in the endpoint
-	if (response.empty())
-	{
-		EDUMFADebug("Response was empty. Endpoint error: " + Convert::LongToHexString(_endpoint.GetLastErrorCode()));
-		return _endpoint.GetLastErrorCode();
-	}
-
-	return EvaluateResponse(response, responseObj);
-}
-
-HRESULT EduMFA::ValidateCheckCompletePasskeyRegistration(
-	const std::string& transactionId,
-	const std::string& serial,
-	const std::wstring& username,
-	const std::wstring& domain,
-	FIDORegistrationResponse registrationResponse,
-	const std::string& origin,
-	EduMFAResponse& piresponse)
-{
 	map<string, string> parameters = {
-		{ "user", Convert::ToString(username) },
-		{ "serial", serial },
-		{ "type", "passkey" },
+		{ "pass", "" },
 		{ "transaction_id", transactionId },
-		{ "credential_id", registrationResponse.credentialId },
-		{ "clientDataJSON", registrationResponse.clientDataJSON },
-		{ "attestationObject", registrationResponse.attestationObject },
-		{ "authenticatorAttachment", registrationResponse.authenticatorAttachment },
-		{ "rawId", registrationResponse.credentialId },
+		{ "credentialid", signResponse.credentialid },
+		{ "clientdata", signResponse.clientdata },
+		{ "signaturedata", signResponse.signaturedata },
+		{ "authenticatordata", signResponse.authenticatordata },
 	};
-	AppendRealm(domain, parameters);
-	map<string, string> headers = { { "Origin", origin } };
 
-	string response = SendRequestWithFallback(EDUMFA_ENDPOINT_VALIDATE_CHECK, parameters, headers, RequestMethod::POST);
-
-	return EvaluateResponse(response, piresponse);
-}
-
-HRESULT EduMFA::ValidateInitialize(EduMFAResponse& response, const std::string& type)
-{
-	EDUMFADebug(__FUNCTION__);
-	map<string, string> parameters = { { "type", type } };
-	string r = SendRequestWithFallback(EDUMFA_ENDPOINT_VALIDATE_INITIALIZE, parameters, {}, RequestMethod::POST);
-	return EvaluateResponse(r, response);
+	return SendValidateCheck(username, domain, upn, std::move(parameters), { { "Origin", origin } }, responseObj);
 }
 
 /*!
@@ -380,58 +287,6 @@ HRESULT EduMFA::OfflineRefill(const std::wstring& username, const std::wstring& 
 	return hr;
 }
 
-HRESULT EduMFA::OfflineRefillFIDO(const std::wstring& username, const std::string& serial)
-{
-	EDUMFADebug(__FUNCTION__);
-	string refilltoken;
-	string szUsername = Convert::ToString(username);
-
-	HRESULT hr = offlineHandler.GetRefillToken(szUsername, serial, refilltoken);
-	if (hr != S_OK)
-	{
-		EDUMFADebug("Failed to get parameters for offline refill!");
-		return E_FAIL;
-	}
-
-	map<string, string> parameters = {
-		{ "refilltoken", refilltoken },
-		{ "serial", serial },
-		{ "pass", "" },
-	};
-
-	string response =
-		SendRequestWithFallback(EDUMFA_ENDPOINT_OFFLINE_REFILL, parameters, map<string, string>(), RequestMethod::POST);
-
-	if (response.empty())
-	{
-		EDUMFADebug("Offline refill response was empty");
-		return _endpoint.GetLastErrorCode();
-	}
-
-	if (!_parser.IsStillActiveOfflineToken(response))
-	{
-		EDUMFADebug(
-			"Token " + serial + " is not marked for offline use anymore, its data is removed from this machine");
-		offlineHandler.RemoveOfflineData(szUsername, serial);
-	}
-	else
-	{
-		refilltoken = _parser.GetRefilltoken(response);
-		if (refilltoken.empty())
-		{
-			EDUMFADebug("Refilltoken is empty");
-			return E_FAIL;
-		}
-		if (!offlineHandler.UpdateRefilltoken(serial, refilltoken))
-		{
-			EDUMFADebug("Failed to update refilltoken for serial " + serial);
-			return E_FAIL;
-		}
-	}
-
-	return hr;
-}
-
 bool EduMFA::StopPoll()
 {
 	EDUMFADebug("Stopping poll thread...");
@@ -483,10 +338,4 @@ bool EduMFA::CancelEnrollmentViaMultichallenge(std::string transactionId)
 		return pir.isAuthenticationSuccessful();
 	}
 	return false;
-}
-
-bool EduMFA::OfflineFIDODataExistsFor(std::wstring username)
-{
-	string szUsername = Convert::ToString(username);
-	return !offlineHandler.GetFIDODataFor(szUsername).empty();
 }

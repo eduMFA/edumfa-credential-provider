@@ -78,24 +78,12 @@ public:
 			return "USERNAMEPASSWORD";
 		case Mode::EDUMFA:
 			return "EDUMFA";
-		case Mode::SEC_KEY_ANY:
-			return "SEC_KEY_ANY";
-		case Mode::PASSKEY:
-			return "PASSKEY";
-		case Mode::SEC_KEY_REG:
-			return "SEC_KEY_REG";
-		case Mode::SEC_KEY_REG_PIN:
-			return "SEC_KEY_REG_PIN";
 		case Mode::SEC_KEY_PIN:
 			return "SEC_KEY_PIN";
 		case Mode::SEC_KEY_NO_PIN:
 			return "SEC_KEY_NO_PIN";
 		case Mode::SEC_KEY_NO_DEVICE:
 			return "SEC_KEY_NO_DEVICE";
-		case Mode::SEC_KEY_SET_PIN:
-			return "SEC_KEY_SET_PIN";
-		case Mode::SEC_KEY_SELECT_USER:
-			return "SEC_KEY_SELECT_USER";
 		default:
 			return "UNKNOWN_MODE";
 		}
@@ -128,12 +116,6 @@ public:
 		}
 		return Mode::USERNAME;
 	}
-
-	// FIDO2
-	bool usePasskey = false;     // Online
-	bool useOfflineFIDO = false; // Offline
-	bool disablePasskey = false;
-	bool passkeyFirstStep = false;
 
 	std::wstring bitmapPath = L"";
 
@@ -181,18 +163,10 @@ public:
 	// Offline
 	int offlineTreshold = 20;
 	bool offlineShowInfo = true;
-	bool checkAllOfflineCredentials = false;
 
 	// FIDO / WebAuthn
 	bool webAuthnPreferred = false;
-	bool webAuthnOfflineNoPIN = false;
 	std::vector<std::wstring> trustedRPIDs;
-	// If true, offer FIDO Authentication in the second step if there is offline data for the user.
-	// In that case, the link will take the text from the online variant, to look the same to the user,
-	// but will use the offline data
-	bool webAuthnOfflineSecondStep = false;
-	bool webAuthnOfflinePreferred = false;
-	bool webAuthnOfflineHideFirstStep = false;
 	bool useWindowsHelloForCredUI = true;
 	bool libfidoDebug = false;
 

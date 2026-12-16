@@ -187,25 +187,7 @@ static HRESULT ParseResponseObject(json& jRoot, EduMFAResponse& response)
 	auto& jDetail = jRoot["detail"];
 
 	response.isEnrollCancellable = GetBoolOrFalse(jDetail, "enroll_via_multichallenge_optional");
-	response.isEnrollViaMultichallenge = GetBoolOrFalse(jDetail, "enroll_via_multichallenge");
-
-	// Passkey challenge
-	auto& passkey = jDetail["passkey"];
-	if (!passkey.empty())
-	{
-		response.passkeyChallenge = FIDOSignRequest(
-			GetStringOrEmpty(passkey, "challenge"), GetStringOrEmpty(passkey, "rpId"),
-			GetStringOrEmpty(passkey, "user_verification"), GetStringOrEmpty(passkey, "transaction_id"),
-			GetStringOrEmpty(passkey, "message"), "passkey");
-	}
-
 	response.message = GetStringOrEmpty(jDetail, "message");
-
-	auto username = GetStringOrEmpty(jDetail, "username");
-	if (!username.empty())
-	{
-		response.username = username;
-	}
 
 	// Multi-challenge
 	auto& multiChallenge = jDetail["multi_challenge"];
@@ -217,131 +199,38 @@ static HRESULT ParseResponseObject(json& jRoot, EduMFAResponse& response)
 		for (auto& challenge : multiChallenge.items())
 		{
 			json jChallenge = challenge.value();
-			if (jChallenge.contains("passkey_registration"))
+			string type = GetStringOrEmpty(jChallenge, "type");
+			Challenge c;
+			c.type = type;
+			c.message = GetStringOrEmpty(jChallenge, "message");
+			c.serial = GetStringOrEmpty(jChallenge, "serial");
+			c.transactionId = GetStringOrEmpty(jChallenge, "transaction_id");
+			c.image = GetStringOrEmpty(jChallenge, "image");
+
+			if (type == "webauthn")
 			{
-				auto& pkreg = jChallenge["passkey_registration"];
-				auto& rp = pkreg["rp"];
-
-				auto registrationRequest = FIDORegistrationRequest();
-				registrationRequest.rpId = GetStringOrEmpty(rp, "id");
-				registrationRequest.rpName = GetStringOrEmpty(rp, "name");
-				auto& user = pkreg["user"];
-				registrationRequest.userName = GetStringOrEmpty(user, "name");
-				registrationRequest.userDisplayName = GetStringOrEmpty(user, "displayName");
-				registrationRequest.userId = GetStringOrEmpty(user, "id");
-
-				registrationRequest.challenge = GetStringOrEmpty(pkreg, "challenge");
-				registrationRequest.transactionId = GetStringOrEmpty(jChallenge, "transaction_id");
-				registrationRequest.serial = GetStringOrEmpty(jChallenge, "serial");
-				registrationRequest.type = "passkey";
-				auto& authenticatorSelection = pkreg["authenticatorSelection"];
-				if (authenticatorSelection.is_object())
+				// eduMFA uses one challenge for all WebAuthn tokens, so merge their credentials
+				auto& jSignRequest = jChallenge["attributes"]["webAuthnSignRequest"];
+				if (!response.webAuthnSignRequest)
 				{
-					for (auto& item : authenticatorSelection.items())
-					{
-						string key = item.key();
-						json value = item.value();
-						if (key == "residentKey")
-						{
-							registrationRequest.residentKey = value == "required";
-						}
-						else if (key == "userVerification")
-						{
-							registrationRequest.userVerification = value == "required";
-						}
-						else if (key == "requireResidentKey")
-						{
-							registrationRequest.residentKey = value.is_boolean() && value.get<bool>();
-						}
-					}
-				}
-				else
-				{
-					EDUMFADebug(
-						"authenticatorSelection in passkey_registration was expected to be object, but was not.");
-				}
-				// PubKeyCredParams
-				auto& pubKeyCredParams = pkreg["pubKeyCredParams"];
-				if (pubKeyCredParams.is_array())
-				{
-					for (const auto& item : pubKeyCredParams)
-					{
-						// COSE alg 0 is reserved, so 0 means missing
-						const std::string type = GetStringOrEmpty(item, "type");
-						const int alg = GetIntOrZero(item, "alg");
-						if (!type.empty() && alg != 0)
-						{
-							registrationRequest.pubKeyCredParams.emplace_back(type, alg);
-						}
-						else
-						{
-							EDUMFADebug("Warning: Skipping malformed element in pubKeyCredParams array.");
-						}
-					}
-				}
-				else
-				{
-					EDUMFADebug("pubKeyCredParams in passkey_registration was expected to be array, but was not.");
-				}
-
-				response.passkeyRegistration = registrationRequest;
-			}
-			else
-			{
-				// Standard challenge
-				string type = GetStringOrEmpty(jChallenge, "type");
-				Challenge c;
-				c.type = type;
-				c.message = GetStringOrEmpty(jChallenge, "message");
-				c.serial = GetStringOrEmpty(jChallenge, "serial");
-				c.transactionId = GetStringOrEmpty(jChallenge, "transaction_id");
-				c.image = GetStringOrEmpty(jChallenge, "image");
-
-				if (type == "webauthn")
-				{
-					auto& jSignRequest = jChallenge["attributes"]["webAuthnSignRequest"];
-					vector<AllowCredential> allowCredentials;
-					for (auto& tmp : jSignRequest["allowCredentials"])
-					{
-						AllowCredential ac;
-						ac.id = GetStringOrEmpty(tmp, "id");
-						ac.type = GetStringOrEmpty(tmp, "type");
-						for (auto& transport : tmp["transports"])
-						{
-							if (transport.is_string())
-							{
-								ac.transports.push_back(transport.get<string>());
-							}
-						}
-						allowCredentials.push_back(ac);
-					}
 					FIDOSignRequest signRequest;
 					signRequest.challenge = GetStringOrEmpty(jSignRequest, "challenge");
 					signRequest.rpId = GetStringOrEmpty(jSignRequest, "rpId");
 					signRequest.userVerification = GetStringOrEmpty(jSignRequest, "userVerification");
-					signRequest.timeout = GetIntOrZero(jSignRequest, "timeout");
-					signRequest.allowCredentials = allowCredentials;
-					signRequest.type = "webauthn";
-					c.fidoSignRequest = signRequest;
-				}
-				else if (type == "passkey")
-				{
-					FIDOSignRequest signRequest;
-					signRequest.type = "passkey";
-					signRequest.challenge = GetStringOrEmpty(jChallenge, "challenge");
-					signRequest.userVerification = GetStringOrEmpty(jChallenge, "userVerification");
-					signRequest.rpId = GetStringOrEmpty(jChallenge, "rpId");
-					auto cred_id = GetStringOrEmpty(jChallenge, "credential_id");
-					if (!cred_id.empty())
+					if (!signRequest.challenge.empty() && !signRequest.rpId.empty())
 					{
-						AllowCredential ac;
-						ac.id = cred_id;
-						signRequest.allowCredentials.push_back(ac);
+						response.webAuthnSignRequest = signRequest;
 					}
-					c.fidoSignRequest = signRequest;
 				}
-				response.challenges.push_back(c);
+				if (response.webAuthnSignRequest)
+				{
+					for (auto& jCredential : jSignRequest["allowCredentials"])
+					{
+						response.webAuthnSignRequest->allowCredentialIds.push_back(GetStringOrEmpty(jCredential, "id"));
+					}
+				}
 			}
+			response.challenges.push_back(c);
 		}
 	}
 
@@ -391,31 +280,6 @@ std::string JsonParser::PrettyFormatJson(std::string input)
 	return jRoot.dump(JSON_DUMP_INDENTATION);
 }
 
-bool JsonParser::IsStillActiveOfflineToken(const std::string& input)
-{
-	json jRoot;
-	try
-	{
-		jRoot = json::parse(input);
-	}
-	catch (const json::parse_error& e)
-	{
-		EDUMFADebug(e.what());
-		return true;
-	}
-
-	if (jRoot.contains("result"))
-	{
-		auto& jResult = jRoot["result"];
-		if (jResult.contains("error"))
-		{
-			return GetIntOrZero(jResult["error"], "code") != 905;
-		}
-	}
-
-	return true;
-}
-
 // Skips non-string values
 static void ReadOfflineOTPs(const json& jResponse, OfflineData& data)
 {
@@ -461,7 +325,6 @@ HRESULT ParseOfflineDataItem(json jRoot, OfflineData& data)
 		data.expiration = (time_t)GetIntOrZero(jRoot, "expiration");
 	}
 
-	// Token type specific info
 	auto& response = jRoot["response"];
 	if (!response.is_object())
 	{
@@ -469,30 +332,18 @@ HRESULT ParseOfflineDataItem(json jRoot, OfflineData& data)
 		return EDUMFA_JSON_PARSE_ERROR;
 	}
 
-	const bool isWebAuthn =
-		response.contains("credentialId") && response.contains("rpId") && response.contains("pubKey");
-	if (isWebAuthn)
+	ReadOfflineOTPs(response, data);
+	// count (max stored otps)
+	const std::string count = GetStringOrEmpty(jRoot, "count");
+	if (!count.empty())
 	{
-		data.pubKey = GetStringOrEmpty(response, "pubKey");
-		data.credId = GetStringOrEmpty(response, "credentialId");
-		data.rpId = GetStringOrEmpty(response, "rpId");
-		data.userId = GetStringOrEmpty(response, "userId");
-	}
-	else // HOTP
-	{
-		ReadOfflineOTPs(response, data);
-		// count (max stored otps)
-		const std::string count = GetStringOrEmpty(jRoot, "count");
-		if (!count.empty())
+		try
 		{
-			try
-			{
-				data.count = stoi(count);
-			}
-			catch (const std::exception& e)
-			{
-				EDUMFADebug(e.what());
-			}
+			data.count = stoi(count);
+		}
+		catch (const std::exception& e)
+		{
+			EDUMFADebug(e.what());
 		}
 	}
 
@@ -509,7 +360,6 @@ HRESULT JsonParser::ParseOfflineDataItemFromString(std::string input, OfflineDat
 
 std::string JsonParser::OfflineDataToString(std::vector<OfflineData> data)
 {
-	// The data can be empty if a webauthn token has been removed as offline token.
 	if (data.empty()) return "";
 	json::array_t jArray;
 
@@ -522,23 +372,11 @@ std::string JsonParser::OfflineDataToString(std::vector<OfflineData> data)
 		jElement["username"] = item.username;
 		jElement["expiration_date"] = TimeToISOString(item.expiration);
 
-		const bool isWebAuthn = !item.pubKey.empty() && !item.credId.empty() && !item.rpId.empty();
-		json jResponse; // token type specific offline data is listed in the "response" object
-
-		if (isWebAuthn)
+		json jResponse;
+		jElement["count"] = to_string(item.offlineOTPs.size());
+		for (auto& otpEntry : item.offlineOTPs)
 		{
-			jResponse["pubKey"] = item.pubKey;
-			jResponse["credentialId"] = item.credId;
-			jResponse["rpId"] = item.rpId;
-			jResponse["userId"] = item.userId;
-		}
-		else // HOTP
-		{
-			jElement["count"] = to_string(item.offlineOTPs.size());
-			for (auto& otpEntry : item.offlineOTPs)
-			{
-				jResponse[otpEntry.first] = otpEntry.second;
-			}
+			jResponse[otpEntry.first] = otpEntry.second;
 		}
 
 		jElement["response"] = jResponse;
@@ -609,22 +447,6 @@ std::vector<OfflineData> JsonParser::ParseResponseForOfflineData(std::string ser
 		}
 	}
 	return ret;
-}
-
-std::string JsonParser::GetRefilltoken(std::string input)
-{
-	auto jRoot = ParseJson(input);
-	if (jRoot == nullptr) return "";
-	try
-	{
-		json jOffline = jRoot["auth_items"]["offline"].at(0);
-		return GetStringOrEmpty(jOffline, "refilltoken");
-	}
-	catch (const std::exception& e)
-	{
-		EDUMFAError(e.what());
-		return "";
-	}
 }
 
 HRESULT JsonParser::ParseRefillResponse(const std::string& in, const std::string& username, OfflineData& data)

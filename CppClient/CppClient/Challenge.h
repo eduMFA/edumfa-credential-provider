@@ -17,9 +17,7 @@
 **
 ** * * * * * * * * * * * * * * * * * * */
 #pragma once
-#include "FIDOSignRequest.h"
 #include <string>
-#include <optional>
 
 class Challenge
 {
@@ -30,5 +28,4 @@ public:
 	std::string type;
 	std::string image;
 	std::string clientMode;
-	std::optional<FIDOSignRequest> fidoSignRequest = std::nullopt;
 };

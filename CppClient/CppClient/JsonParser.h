@@ -63,17 +63,6 @@ public:
 
 	HRESULT ParseRefillResponse(const std::string& in, const std::string& username, OfflineData& data);
 
-	std::string GetRefilltoken(std::string input);
-
 	// Return the input json with indentation of 4. If the input is not a valid json it is returned as is.
 	static std::string PrettyFormatJson(std::string input);
-
-	/// <summary>
-	/// Check if result->error->code is 905.
-	/// If that is the case, the token has been unmarked from being used offline and this function returns false.
-	/// If there is an error, return true to keep the token.
-	/// </summary>
-	/// <param name="input"></param>
-	/// <returns>true if still marked for offline or error, false if not</returns>
-	bool IsStillActiveOfflineToken(const std::string& input);
 };

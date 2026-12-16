@@ -19,6 +19,7 @@
 
 #include "EduMFAResponse.h"
 #include "Logger.h"
+#include <algorithm>
 
 bool EduMFAResponse::IsPushAvailable()
 {
@@ -50,82 +51,6 @@ std::string EduMFAResponse::GetPushMessage()
 	return "";
 }
 
-std::optional<FIDOSignRequest> EduMFAResponse::GetFIDOSignRequest()
-{
-	std::optional<FIDOSignRequest> ret = std::nullopt;
-
-	bool hasWebAuthn = false;
-	bool hasPasskey = false;
-
-	for (const auto& challenge : challenges)
-	{
-		if (challenge.type == "webauthn")
-			hasWebAuthn = true;
-		else if (challenge.type == "passkey")
-			hasPasskey = true;
-	}
-
-	std::string targetType = "";
-	// Prioritize passkey over webauthn if both are present
-	if (hasPasskey)
-	{
-		targetType = "passkey";
-		if (hasWebAuthn)
-		{
-			EDUMFADebug(
-				"WARNING: Received mixed webauthn and passkey challenges. The webauthn challenges will not be used.");
-		}
-	}
-	else if (hasWebAuthn)
-	{
-		targetType = "webauthn";
-	}
-	else
-	{
-		return std::nullopt;
-	}
-
-	std::vector<AllowCredential> accumulatedCredentials;
-	FIDOSignRequest baseRequest;
-	bool baseRequestInitialized = false;
-
-	for (auto& challenge : challenges)
-	{
-		if (challenge.type != targetType) continue;
-
-		if (!challenge.fidoSignRequest.has_value()) continue;
-
-		const auto& currentReq = challenge.fidoSignRequest.value();
-
-		if (!currentReq.allowCredentials.empty())
-		{
-			accumulatedCredentials.insert(
-				accumulatedCredentials.end(), currentReq.allowCredentials.begin(), currentReq.allowCredentials.end());
-		}
-
-		// Initialize Base Request from the first valid challenge of the correct type.
-		// We ensure we grab the challenge string/RPID from the correct type.
-		if (!baseRequestInitialized && !currentReq.rpId.empty())
-		{
-			baseRequest = currentReq;
-			baseRequest.type = targetType;
-			baseRequestInitialized = true;
-		}
-	}
-
-	// Only return if we successfully initialized the base request (have challenge + rpId)
-	if (baseRequestInitialized && !baseRequest.challenge.empty())
-	{
-		// Overwrite credentials with the accumulated list
-		// Note: Passkeys typically have empty lists here (unless triggered as token),
-		// but 'insert' handles empty/non-empty correctly regardless.
-		baseRequest.allowCredentials = accumulatedCredentials;
-		ret = baseRequest;
-	}
-
-	return ret;
-}
-
 std::string Concatenate(std::vector<std::string> vec)
 {
 	std::string msg;
@@ -143,24 +68,6 @@ std::string Concatenate(std::vector<std::string> vec)
 	return msg;
 }
 
-std::string EduMFAResponse::GetFIDOMessage()
-{
-	if (challenges.empty())
-	{
-		return "";
-	}
-	std::vector<std::string> messages;
-	for (auto& challenge : challenges)
-	{
-		if (std::find(messages.begin(), messages.end(), challenge.message) == messages.end()
-			&& (challenge.type == "webauthn" || challenge.type == "passkey"))
-		{
-			messages.push_back(challenge.message);
-		}
-	}
-	return Concatenate(messages);
-}
-
 std::string EduMFAResponse::GetNonFIDOMessage()
 {
 	if (challenges.empty())
@@ -171,7 +78,7 @@ std::string EduMFAResponse::GetNonFIDOMessage()
 	for (auto& challenge : challenges)
 	{
 		if (std::find(messages.begin(), messages.end(), challenge.message) == messages.end()
-			&& challenge.type != "webauthn" && challenge.type != "passkey")
+			&& challenge.type != "webauthn")
 		{
 			messages.push_back(challenge.message);
 		}

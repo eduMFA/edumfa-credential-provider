@@ -120,8 +120,6 @@ public:
 	//
 	bool PollTransaction(std::string transactionId);
 
-	bool CancelEnrollmentViaMultichallenge(std::string transactionId);
-
 	OfflineHandler offlineHandler;
 
 private:

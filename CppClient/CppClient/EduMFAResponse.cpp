@@ -85,23 +85,3 @@ std::string EduMFAResponse::GetNonFIDOMessage()
 	}
 	return Concatenate(messages);
 }
-
-bool EduMFAResponse::IsVersionHigherOrEqual(int major, int minor, int patch) const
-{
-	if (eduMFAVersionMajor > major)
-	{
-		return true;
-	}
-	else if (eduMFAVersionMajor == major)
-	{
-		if (eduMFAVersionMinor > minor)
-		{
-			return true;
-		}
-		else if (eduMFAVersionMinor == minor)
-		{
-			return eduMFAVersionPatch >= patch;
-		}
-	}
-	return false;
-}

@@ -28,8 +28,7 @@
   "29": "Enter your username and password",
   "31": "Enter the PIN of your security key!",
   "34": "FIDO Authentication cancelled. Try another way.",
-  "35": "Not now",
   "37": "No matching credentials on the security key.",
-  "38": "Use the Windows Security Prompt to log in with a Passkey.",
+  "38": "Use the Windows Security Prompt to log in.",
   "46": "The user profile is locked. Please restart the computer."
 }

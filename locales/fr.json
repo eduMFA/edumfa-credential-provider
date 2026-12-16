@@ -28,8 +28,7 @@
   "29": "Entrez votre nom d'utilisateur et votre mot de passe",
   "31": "Entrez le PIN de votre clé de sécurité !",
   "34": "Authentification FIDO annulée. Essayez une autre méthode.",
-  "35": "Pas maintenant",
   "37": "Aucun identifiant correspondant à la clé de sécurité.",
-  "38": "Utilisez la fenêtre de sécurité Windows pour vous authentifier avec une clé d'accès.",
+  "38": "Utilisez la fenêtre de sécurité Windows pour vous authentifier.",
   "46": "Le profil utilisateur est verrouillé. Veuillez redémarrer l'ordinateur."
 }

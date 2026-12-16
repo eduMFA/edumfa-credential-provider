@@ -18,8 +18,7 @@ enum FIELD_ID
 	FID_OFFLINE_INFO = 11,
 	FID_FIDO_LINK = 12,
 	FID_RESET_LINK = 13,
-	FID_CANCEL_ENROLLMENT = 14,
-	FID_NUM_FIELDS = 15
+	FID_NUM_FIELDS = 14
 };
 
 // The first value indicates when the tile is displayed (selected, not selected)
@@ -46,7 +45,6 @@ static const FIELD_STATE_PAIR s_rgScenarioUsername[] = {
 	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_OFFLINE_INFO
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_LINK
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_RESET_LINK
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_CANCEL_ENROLLMENT
 };
 
 // USERNAMEPASSWORD
@@ -65,7 +63,6 @@ static const FIELD_STATE_PAIR s_rgScenarioUsernamePassword[] = {
 	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_OFFLINE_INFO
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_LINK
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_RESET_LINK
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_CANCEL_ENROLLMENT
 };
 
 // EDUMFA
@@ -84,7 +81,6 @@ static const FIELD_STATE_PAIR s_rgScenarioEduMFA[] = {
 	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_OFFLINE_INFO
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_LINK
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_RESET_LINK
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_CANCEL_ENROLLMENT
 };
 
 // PASSWORD
@@ -103,7 +99,6 @@ static const FIELD_STATE_PAIR s_rgScenarioPassword[] = {
 	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_OFFLINE_INFO
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_LINK
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_RESET_LINK
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_CANCEL_ENROLLMENT
 };
 
 // CHANGE PASSWORD
@@ -122,7 +117,6 @@ static const FIELD_STATE_PAIR s_rgScenarioPasswordChange[] = {
 	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_OFFLINE_INFO
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_LINK
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_RESET_LINK
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_CANCEL_ENROLLMENT
 };
 
 // Show only FID_PASSWORD to get the PIN of the Device
@@ -141,7 +135,6 @@ static const FIELD_STATE_PAIR s_rgScenarioSecurityKey[] = {
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_OFFLINE_INFO
 	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_FIDO_LINK
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_RESET_LINK
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_CANCEL_ENROLLMENT
 };
 
 // Field descriptors for unlock and logon.
@@ -160,5 +153,4 @@ static CREDENTIAL_PROVIDER_FIELD_DESCRIPTOR s_rgScenarioCredProvFieldDescriptors
 	{ FID_OFFLINE_INFO, CPFT_SMALL_TEXT, L"Available offline token: " },
 	{ FID_FIDO_LINK, CPFT_COMMAND_LINK, L"Use Security Key" },
 	{ FID_RESET_LINK, CPFT_COMMAND_LINK, L"Reset Login" },
-	{ FID_CANCEL_ENROLLMENT, CPFT_COMMAND_LINK, L"Not now" },
 };

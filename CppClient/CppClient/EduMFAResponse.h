@@ -52,13 +52,4 @@ public:
 	std::string GetNonFIDOMessage(); // everything except FIDO token
 
 	std::string preferredMode;
-
-	bool IsVersionHigherOrEqual(int major, int minor = 0, int patch = 0) const;
-
-	int eduMFAVersionMajor = 99;
-	int eduMFAVersionMinor = 99;
-	int eduMFAVersionPatch = 99;
-	std::string eduMFAVersionSuffix = ""; // like dev0, beta1
-
-	bool isEnrollCancellable = false; // true if the enrollment can be cancelled by the user
 };

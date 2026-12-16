@@ -18,7 +18,6 @@
 **
 ** * * * * * * * * * * * * * * * * * * */
 
-#include <regex>
 #include <optional>
 #include <sstream>
 #include <iomanip>
@@ -54,43 +53,6 @@ std::optional<time_t> ISOStringToTime(const std::string& iso)
 	if (ss.fail()) return std::nullopt;
 
 	return _mkgmtime(&tm_buf); // _mkgmtime is the inverse of gmtime (UTC)
-}
-
-void ParseVersionString(const std::string& version, EduMFAResponse& response)
-{
-	int major = 0, minor = 0, patch = 0;
-	std::string suffix;
-
-	// Cut off at the first '+', if present
-	std::string mainVersion = version;
-	size_t plusPos = version.find('+');
-	if (plusPos != std::string::npos)
-	{
-		mainVersion = version.substr(0, plusPos);
-	}
-
-	// Improved regex: matches 3.10, 3.10.dev1, 3.10.2, 3.10.2.beta, 3.10.2dev1, etc.
-	// At most 9 digits per number, so stoi can't overflow.
-	static const std::regex re(
-		R"(^\s*(\d{1,9})\.(\d{1,9})(?:\.(\d{1,9}))?(?:[.\-]?([a-zA-Z0-9][a-zA-Z0-9._-]*))?\s*$)");
-	std::smatch match;
-	if (std::regex_match(mainVersion, match, re))
-	{
-		major = std::stoi(match[1]);
-		minor = std::stoi(match[2]);
-		if (match[3].matched)
-			patch = std::stoi(match[3]);
-		else
-			patch = 0;
-		if (match[4].matched)
-			suffix = match[4];
-		else
-			suffix.clear();
-	}
-	response.eduMFAVersionMajor = major;
-	response.eduMFAVersionMinor = minor;
-	response.eduMFAVersionPatch = patch;
-	response.eduMFAVersionSuffix = suffix;
 }
 
 // The Get*Or* helpers never throw. Non-objects and missing or wrong-typed fields return the default.
@@ -186,7 +148,6 @@ static HRESULT ParseResponseObject(json& jRoot, EduMFAResponse& response)
 
 	auto& jDetail = jRoot["detail"];
 
-	response.isEnrollCancellable = GetBoolOrFalse(jDetail, "enroll_via_multichallenge_optional");
 	response.message = GetStringOrEmpty(jDetail, "message");
 
 	// Multi-challenge
@@ -232,14 +193,6 @@ static HRESULT ParseResponseObject(json& jRoot, EduMFAResponse& response)
 			}
 			response.challenges.push_back(c);
 		}
-	}
-
-	// Version
-	// Without a version the response keeps its default
-	const std::string version = GetStringOrEmpty(jRoot, "versionnumber");
-	if (!version.empty())
-	{
-		ParseVersionString(version, response);
 	}
 
 	return S_OK;

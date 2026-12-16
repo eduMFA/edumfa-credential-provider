@@ -325,21 +325,3 @@ bool EduMFA::PollTransaction(std::string transactionId)
 	EDUMFADebug("Polltransaction response: " + response);
 	return _parser.ParsePollTransaction(response);
 }
-
-bool EduMFA::CancelEnrollmentViaMultichallenge(std::string transactionId)
-{
-	map<string, string> parameters = {
-		{ "transaction_id", transactionId },
-		{ "cancel_enrollment", "true" },
-	};
-	string response =
-		SendRequestWithFallback(EDUMFA_ENDPOINT_VALIDATE_CHECK, parameters, map<string, string>(), RequestMethod::POST);
-	EDUMFADebug("Cancel enrollment response: " + response);
-	EduMFAResponse pir;
-	HRESULT hr = _parser.ParseResponse(response, pir);
-	if (SUCCEEDED(hr))
-	{
-		return pir.isAuthenticationSuccessful();
-	}
-	return false;
-}

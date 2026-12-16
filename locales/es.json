@@ -28,8 +28,7 @@
   "29": "Ingrese su nombre de usuario y contraseña",
   "31": "¡Por favor, ingrese el PIN de su llave de seguridad!",
   "34": "Autenticación FIDO cancelada. Pruebe otra forma.",
-  "35": "No ahora",
   "37": "¡No se encontraron credenciales coincidentes en la llave de seguridad!",
-  "38": "Utilice el aviso de seguridad de Windows para iniciar sesión con Passkey.",
+  "38": "Utilice el aviso de seguridad de Windows para iniciar sesión.",
   "46": "El perfil de usuario está bloqueado. Por favor, reinicie el equipo."
 }

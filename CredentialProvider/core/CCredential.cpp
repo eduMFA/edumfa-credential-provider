@@ -880,17 +880,6 @@ HRESULT CCredential::SetMode(Mode mode)
 		CoTaskMemFree(pwszUser);
 	}
 
-	// Cancel Enrollment Link
-	const bool versionHigherThan312 =
-		_config->lastResponseWithChallenge && _config->lastResponseWithChallenge->IsVersionHigherOrEqual(3, 12);
-	if ((_enrollmentInProgress || _pollEnrollmentInProgress) && versionHigherThan312
-		&& _config->lastResponseWithChallenge->isEnrollCancellable)
-	{
-		_pCredProvCredentialEvents->SetFieldString(
-			this, FID_CANCEL_ENROLLMENT, EDUMFATranslate(TEXT_CANCEL_ENROLLMENT).c_str());
-		_pCredProvCredentialEvents->SetFieldState(this, FID_CANCEL_ENROLLMENT, CPFS_DISPLAY_IN_SELECTED_TILE);
-	}
-
 	// Unlock Workstation specific hiding of username input, username is already known
 	if (_config->provider.cpu == CPUS_UNLOCK_WORKSTATION)
 	{
@@ -1060,21 +1049,6 @@ try
 		{
 			EDUMFADebug("Switching to security key mode");
 			EnterFIDOMode();
-		}
-	}
-	else if (dwFieldID == FID_CANCEL_ENROLLMENT)
-	{
-		EDUMFADebug("Cancel enrollment link clicked");
-		if (!_config->lastTransactionId.empty())
-		{
-			if (_eduMFA.CancelEnrollmentViaMultichallenge(_config->lastTransactionId))
-			{
-				_enrollmentInProgress = false;
-				_pollEnrollmentInProgress = false;
-				_eduMFASuccess = true;
-				_config->doAutoLogon = true;
-				_config->provider.pCredentialProviderEvents->CredentialsChanged(_config->provider.upAdviseContext);
-			}
 		}
 	}
 	else

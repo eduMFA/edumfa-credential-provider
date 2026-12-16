@@ -381,11 +381,11 @@ try
 		_rgFieldStrings, _rgCredProvFieldDescriptors, this, _pCredProvCredentialEvents.Get(),
 		CLEAR_FIELDS_EDIT_AND_CRYPT);
 	SetOfflineInfo("");
-	hr = ResetMode();
+	// The challenge is stale and the user is cleared below, so start over
+	hr = ResetMode(true);
 	_config->credential.domain = L"";
 	_config->credential.username = L"";
 	_config->credential.password = L"";
-	_config->lastTransactionId = "";
 	// Reset password changing in case another user wants to log in
 	_config->credential.passwordChanged = false;
 	_config->credential.passwordMustChange = false;
@@ -850,7 +850,7 @@ HRESULT CCredential::SetMode(Mode mode)
 
 	// Determine Link Visibility Flags
 	// Switches between OTP and the WebAuthn challenge
-	bool showFidoLink = IsSecKeyMode(mode) || (!_config->IsFirstStep() && LastSignRequest());
+	bool showFidoLink = IsSecKeyMode(mode) || (mode == Mode::EDUMFA && LastSignRequest());
 	_pCredProvCredentialEvents->SetFieldString(
 		this, FID_FIDO_LINK, EDUMFATranslate(IsSecKeyMode(mode) ? TEXT_USE_OTP : TEXT_USE_SECURITY_KEY).c_str());
 	bool showReset = (_config->showResetLink && !_config->IsFirstStep());
@@ -907,6 +907,7 @@ HRESULT CCredential::FullReset()
 	// Reset the credential to the initial state, clearing all fields and resetting the mode.
 	StopPoll();
 	_config->lastResponse = {};
+	_config->lastResponseWithChallenge = std::nullopt;
 	_config->lastTransactionId = "";
 	_config->pushAuthenticationSuccess = false;
 	_eduMFASuccess = false;
@@ -1217,7 +1218,7 @@ HRESULT CCredential::GetSerializationInternal(
 			{
 				continueWithFIDO = lastResponse->preferredMode == "webauthn"
 								   || (_config->webAuthnPreferred && lastResponse->webAuthnSignRequest)
-								   || IsSecKeyMode(_config->mode);
+								   || (IsSecKeyMode(_config->mode) && lastResponse->webAuthnSignRequest);
 			}
 
 			EDUMFADebug("Continue with FIDO: " + to_string(continueWithFIDO));
@@ -1635,6 +1636,7 @@ HRESULT CCredential::FIDOAuthentication(IQueryContinueWithStatus* pqcws)
 	if (!signRequest)
 	{
 		EDUMFADebug("No FIDO2SignRequest available");
+		_lastStatus = E_FAIL;
 		SetMode(Mode::EDUMFA);
 		return E_FAIL;
 	}

@@ -221,6 +221,10 @@ HRESULT EduMFA::ValidateCheckFIDO(
 		{ "signaturedata", signResponse.signaturedata },
 		{ "authenticatordata", signResponse.authenticatordata },
 	};
+	if (!signResponse.userHandle.empty())
+	{
+		parameters.try_emplace("userhandle", signResponse.userHandle);
+	}
 
 	return SendValidateCheck(username, domain, upn, std::move(parameters), { { "Origin", origin } }, responseObj);
 }

@@ -19,11 +19,12 @@
 #pragma once
 #include <string>
 
-// base64url encoded
+// base64url encoded, except userHandle (the token serial)
 struct FIDOSignResponse
 {
 	std::string clientdata;
 	std::string credentialid;
 	std::string authenticatordata;
 	std::string signaturedata;
+	std::string userHandle;
 };

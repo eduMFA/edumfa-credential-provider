@@ -322,6 +322,11 @@ int FIDODevice::Sign(
 		fido_assert_authdata_raw_ptr(assert.get(), 0), fido_assert_authdata_raw_len(assert.get(), 0));
 	signResponse.signaturedata =
 		Convert::Base64URLEncode(fido_assert_sig_ptr(assert.get(), 0), fido_assert_sig_len(assert.get(), 0));
+	// The user handle is the token serial as plain string
+	auto pbUserHandle = fido_assert_user_id_ptr(assert.get(), 0);
+	auto cbUserHandle = fido_assert_user_id_len(assert.get(), 0);
+	signResponse.userHandle =
+		pbUserHandle ? std::string(reinterpret_cast<const char*>(pbUserHandle), cbUserHandle) : std::string();
 
 	return FIDO_OK;
 }

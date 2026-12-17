@@ -1603,8 +1603,10 @@ HRESULT CCredential::FIDOAuthentication(IQueryContinueWithStatus* pqcws)
 		return E_FAIL;
 	}
 
+	// Every failure sets _lastStatus, or GetSerialization enters the FIDO step again
 	if (!IsRpIdAllowed(signRequest->rpId))
 	{
+		_lastStatus = E_FAIL;
 		SetMode(Mode::EDUMFA);
 		return E_FAIL;
 	}
@@ -1626,6 +1628,8 @@ HRESULT CCredential::FIDOAuthentication(IQueryContinueWithStatus* pqcws)
 	if (!deviceOpt.has_value())
 	{
 		EDUMFAError("No FIDO2 device available during authentication step.");
+		// The device search timed out or was cancelled
+		_lastStatus = FIDO_ERR_OPERATION_DENIED;
 		return E_FAIL;
 	}
 

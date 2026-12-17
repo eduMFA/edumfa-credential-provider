@@ -190,8 +190,8 @@ This will by default remove all other Credential Providers. It is also required 
             <Dialog Id="FidoDlg" Width="370" Height="270" Title="[ProductName] Setup" NoMinimize="yes">
                 <Control Type="CheckBox" Id="WebAuthnPreferred" Width="270" Height="20" X="20" Y="50" Property="WEBAUTHN_PREFERRED" CheckBoxValue="1" Text="Prefer to use FIDO if available.
 The Credential Provider will be in FIDO mode automatically if possible." />
-                <Control Id="TrustedRpidsLabel" Type="Text" X="20" Y="80" Width="290" Height="25" Text="Trusted Relying Party ID (RPID).
-Example: yourcompany.com" />
+                <Control Id="TrustedRpidsLabel" Type="Text" X="20" Y="80" Width="290" Height="25" Text="Trusted Relying Party IDs (RPID), comma separated.
+Example: yourcompany.com, login.yourcompany.com" />
                 <Control Id="TrustedRpidsEdit" Type="Edit" X="20" Y="105" Width="290" Height="17" Property="TRUSTED_RPIDS" />
                 <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="&amp;Back">
                     <Publish Event="NewDialog" Value="FilterDlg">1</Publish>

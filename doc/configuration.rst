@@ -268,7 +268,7 @@ Set to ``1`` to disable the usage of Windows Hello for Credential UI scenarios (
 
 **trusted_rpids**
 
-A ``REG_MULTI_SZ`` list of Relying Party IDs that are trusted for FIDO operations. If this list is not empty, the Credential Provider will only allow FIDO operations for RP IDs contained in this list.
+The Relying Party IDs the Credential Provider accepts for FIDO operations, as a comma separated ``REG_SZ`` or a ``REG_MULTI_SZ``. The installer writes a ``REG_SZ``. If the list is empty, the Credential Provider accepts every RP ID.
 
 **libfido_debug**
 

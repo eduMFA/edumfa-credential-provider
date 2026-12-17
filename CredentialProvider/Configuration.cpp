@@ -204,7 +204,20 @@ void Configuration::Load()
 
 	// FIDO / WebAuthn
 	webAuthnPreferred = rr.GetBool(L"webauthn_preferred");
-	trustedRPIDs = rr.GetMultiSZ(L"trusted_rpids");
+	// The installer writes a comma separated REG_SZ, because MSI cannot read a REG_MULTI_SZ back into its dialog
+	trustedRPIDs.clear();
+	for (const auto& entry : rr.GetMultiSZ(L"trusted_rpids"))
+	{
+		wstringstream entries(entry);
+		for (wstring rpId; getline(entries, rpId, L',');)
+		{
+			const auto first = rpId.find_first_not_of(L" \t");
+			if (first != wstring::npos)
+			{
+				trustedRPIDs.push_back(rpId.substr(first, rpId.find_last_not_of(L" \t") - first + 1));
+			}
+		}
+	}
 	libfidoDebug = rr.GetBool(L"libfido_debug");
 
 	// invert name and logic for explicit disable

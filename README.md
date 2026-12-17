@@ -63,6 +63,8 @@ On NixOS, use ``clang-tidy-unwrapped``: the wrapper adds Linux include paths.
 
 ### Code signing policy
 
+<a href="https://signpath.org"><img src="https://signpath.org/assets/logo.svg" alt="SignPath" width="200"></a>
+
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
 [SignPath Foundation](https://signpath.org).
 

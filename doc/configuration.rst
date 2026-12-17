@@ -35,9 +35,7 @@ E.g., */test/path/edumfa*
 
 **custom_port**
 
-This entry is not there by default. You can add it to declare a custom port. The value must be of type *REG_SZ* with the name *custom_port*.
-
-.. note:: By default, the port is the default HTTPS port, which is 443.
+The port of the eduMFA Authentication Service. The installer asks for it next to the hostname. The value must be of type *REG_SZ*. If it is empty, the Credential Provider uses port 443.
 
 **ssl_ignore_invalid_cn**
 

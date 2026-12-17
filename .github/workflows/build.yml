@@ -176,6 +176,8 @@ jobs:
           body: |
             See the [changelog](https://github.com/eduMFA/edumfa-credential-provider/blob/main/Changelog.md) for details.
 
+            Documentation: https://edumfa-credential-provider.readthedocs.io/en/${{ github.ref_name }}/
+
             Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). See the [code signing policy](https://github.com/eduMFA/edumfa-credential-provider#code-signing-policy).
           generate_release_notes: true
           fail_on_unmatched_files: true

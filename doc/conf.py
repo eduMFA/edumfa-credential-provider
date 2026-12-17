@@ -50,9 +50,9 @@ copyright = u'2015 LastSquirrel IT. 2018, NetKnights GmbH., Helsinki Systems Gmb
 # |version| and |release|, also used in various other places throughout the
 # built documents.
 #
-# Read the Docs sets READTHEDOCS_VERSION from the tag it is building. A local docs build has no
-# tag and shows as 'dev'.
-version = os.environ.get('READTHEDOCS_VERSION', 'dev').lstrip('v')
+# The tag or branch Read the Docs checked out, so 'stable' shows the release number. A local docs
+# build shows 'dev'.
+version = os.environ.get('READTHEDOCS_GIT_IDENTIFIER', 'dev').lstrip('v')
 # The full version, including alpha/beta/rc tags.
 release = version
 

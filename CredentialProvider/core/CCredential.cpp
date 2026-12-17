@@ -1667,7 +1667,8 @@ HRESULT CCredential::FIDOAuthentication(IQueryContinueWithStatus* pqcws)
 		EDUMFAError("Signing failed with error: " + to_string(hr));
 		if (hr == FIDO_ERR_TX) hr = FIDO_DEVICE_ERR_TX;
 		_lastStatus = hr;
-		if (hr != FIDO_ERR_NO_CREDENTIALS) SetMode(Mode::EDUMFA);
+		// Stay in the security key step to try another PIN
+		if (hr != FIDO_ERR_NO_CREDENTIALS && hr != FIDO_ERR_PIN_INVALID) SetMode(Mode::EDUMFA);
 		return E_FAIL;
 	}
 

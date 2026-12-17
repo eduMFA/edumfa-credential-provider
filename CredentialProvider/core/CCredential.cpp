@@ -1146,24 +1146,10 @@ HRESULT CCredential::GetSerializationInternal(
 	{
 		if (_config->credential.newPassword1 == _config->credential.newPassword2)
 		{
-			// Determine the correct "Domain" to send to the LSA.
-			// 1. If it's a real Domain User, use the domain name.
-			// 2. If it's a Local User (WORKGROUP, ".", or ComputerName), we MUST use the ComputerName.
-			//    Passing "WORKGROUP" causes error 0xc0020008 (Network address invalid).
-			std::wstring targetDomain = _config->credential.domain;
-			std::wstring computerName = _util.ComputerName();
-
-			const bool isLocal = (targetDomain == computerName || targetDomain == L"WORKGROUP" || targetDomain == L".");
-
-			if (isLocal)
-			{
-				EDUMFADebug("Local account detected. Forcing domain to ComputerName for password change.");
-				targetDomain = computerName;
-			}
-
+			// Local accounts already have the computer name as domain
 			hr = _util.KerberosChangePassword(
 				pcpgsr, pcpcs, _config->credential.username, _config->credential.password,
-				_config->credential.newPassword1, targetDomain);
+				_config->credential.newPassword1, _config->credential.domain);
 		}
 		else
 		{

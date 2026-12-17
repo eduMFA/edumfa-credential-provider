@@ -31,7 +31,7 @@ The hostname of the eduMFA Authentication Service. This is usually something lik
 The path to the eduMFA Authentication Service, if applicable.
 E.g., */test/path/edumfa*
 
-.. note:: The entry */path/to/edumfa* is a placeholder. If it is read by the Credential Provider, it is treated as an empty entry.
+.. note:: Older installers wrote the placeholder */path/to/edumfa*. The Credential Provider treats it as empty.
 
 **custom_port**
 

@@ -67,7 +67,7 @@
 		<Property Id="CUSTOM_PORT">
 			<RegistrySearch Id="SearchCustomPort" Root="HKLM" Key="SOFTWARE\eduMFA\credentials-provider" Name="custom_port" Win64="$(var.Win64)" Type="raw" />
 		</Property>
-		<Property Id="PATH" Value="/path/to/edumfa">
+		<Property Id="PATH">
 			<RegistrySearch Id="SearchPath" Root="HKLM" Key="SOFTWARE\eduMFA\credentials-provider" Name="path" Win64="$(var.Win64)" Type="raw" />
 		</Property>
 		<Property Id="LOGIN_TEXT">

@@ -111,6 +111,7 @@ void Configuration::Load()
 	// Connection settings
 	piconfig.hostname = rr.GetWString(L"hostname");
 	wstring tmp = rr.GetWString(L"path");
+	// Placeholder written by older installers
 	piconfig.path = (tmp == L"/path/to/edumfa" ? L"" : tmp);
 	piconfig.port = rr.GetInt(L"custom_port");
 	piconfig.ignoreUnknownCA = rr.GetBool(L"ssl_ignore_unknown_ca");

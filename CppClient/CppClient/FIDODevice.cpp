@@ -20,6 +20,8 @@
 #include "Convert.h"
 #include "FIDODevice.h"
 #include "Logger.h"
+#include <chrono>
+#include <future>
 #include <memory>
 
 constexpr size_t maxDevices = 64;
@@ -109,7 +111,8 @@ static int GetAssert(
 	const std::string& pin,
 	const std::string& devicePath,
 	fido_assert_t* assert,
-	std::vector<unsigned char>& clientDataOut)
+	std::vector<unsigned char>& clientDataOut,
+	const std::function<bool()>& isCancelled)
 {
 	int res = FIDO_OK;
 	auto dev = OpenFidoDevice(devicePath, res);
@@ -163,7 +166,27 @@ static int GetAssert(
 		}
 	}
 
-	return fido_dev_get_assert(dev.get(), assert, pin.empty() ? NULL : pin.c_str());
+	const char* pinArg = pin.empty() ? nullptr : pin.c_str();
+	if (!isCancelled)
+	{
+		return fido_dev_get_assert(dev.get(), assert, pinArg);
+	}
+
+	// Block in a worker, so isCancelled runs on the calling thread
+	auto pending = std::async(std::launch::async, [&] { return fido_dev_get_assert(dev.get(), assert, pinArg); });
+	bool cancelled = false;
+	while (pending.wait_for(std::chrono::milliseconds(200)) != std::future_status::ready)
+	{
+		// Repeat the cancel, the key ignores it during the PIN exchange
+		if (cancelled || isCancelled())
+		{
+			if (!cancelled) EDUMFADebug("Cancelling the pending FIDO request");
+			fido_dev_cancel(dev.get());
+			cancelled = true;
+		}
+	}
+	res = pending.get();
+	return cancelled ? FIDO_ERR_OPERATION_DENIED : res;
 }
 } // namespace
 
@@ -290,7 +313,8 @@ int FIDODevice::Sign(
 	const FIDOSignRequest& signRequest,
 	const std::string& origin,
 	const std::string& pin,
-	FIDOSignResponse& signResponse) const
+	FIDOSignResponse& signResponse,
+	const std::function<bool()>& isCancelled) const
 {
 	EDUMFADebug("FIDODevice::Sign with device " + this->ToString());
 	if (libfidoDebug) fido_set_log_handler(FidoLogRedirect);
@@ -303,7 +327,7 @@ int FIDODevice::Sign(
 	}
 
 	std::vector<unsigned char> clientData;
-	int res = GetAssert(signRequest, origin, pin, _path, assert.get(), clientData);
+	int res = GetAssert(signRequest, origin, pin, _path, assert.get(), clientData, isCancelled);
 	if (res != FIDO_OK)
 	{
 		EDUMFADebug("fido_dev_get_assert: " + std::string(fido_strerr(res)) + " code: " + std::to_string(res));

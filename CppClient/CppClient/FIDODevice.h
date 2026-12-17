@@ -25,6 +25,7 @@
 #include <string>
 #include <fido.h>
 #include <vector>
+#include <functional>
 #include <optional>
 
 constexpr auto fidoFlags = FIDO_DISABLE_U2F_FALLBACK | FIDO_DEBUG;
@@ -40,12 +41,13 @@ public:
 	FIDODevice(const fido_dev_info_t* devinfo, bool log = true);
 	FIDODevice() = default;
 
-	// Returns a libfido2 error code
+	// Returns a libfido2 error code, FIDO_ERR_OPERATION_DENIED if isCancelled returned true
 	int Sign(
 		const FIDOSignRequest& signRequest,
 		const std::string& origin,
 		const std::string& pin,
-		FIDOSignResponse& signResponse) const;
+		FIDOSignResponse& signResponse,
+		const std::function<bool()>& isCancelled = {}) const;
 
 	std::string GetPath() const { return _path; }
 	std::string GetProduct() const { return _product; }

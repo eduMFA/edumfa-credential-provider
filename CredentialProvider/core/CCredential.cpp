@@ -1656,7 +1656,8 @@ HRESULT CCredential::FIDOAuthentication(IQueryContinueWithStatus* pqcws)
 
 	const string origin = Convert::ToString(Utilities::ComputerName());
 	FIDOSignResponse signResponse;
-	HRESULT hr = device.Sign(*signRequest, origin, pin, signResponse);
+	const auto isCancelled = [pqcws] { return pqcws->QueryContinue() != S_OK; };
+	HRESULT hr = device.Sign(*signRequest, origin, pin, signResponse, isCancelled);
 	if (hr != FIDO_OK)
 	{
 		EDUMFAError("Signing failed with error: " + to_string(hr));

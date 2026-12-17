@@ -252,9 +252,6 @@ The Credential Provider answers WebAuthn challenges in the second step, so it ne
 
 The Credential Provider Interface still requires the Windows password. You can therefore skip the security key PIN prompt with the eduMFA policy ``webauthn_user_verification_requirement=discouraged``. Restrict this policy to the Credential Provider, for example with a condition on the User-Agent or IP. In applications that log in without a password, the policy leaves the security key as the only factor.
 
-.. warning::
-   After you are prompted to touch your security key, it is not possible to cancel the operation. Even though there is a cancel button, control is transferred to the device until the operation is completed or times out!
-
 .. note::
    Windows Hello is not supported for local logins because the UI cannot be rendered in Logon/Unlock scenarios. To use FIDO in RDP scenarios, only Windows Hello will be used, because it handles the tunneling of the FIDO data to the local device.
 

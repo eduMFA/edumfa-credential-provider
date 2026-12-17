@@ -22,7 +22,7 @@ The Credential Provider communicates with the eduMFA authentication system via R
 
 The documentation can be found in ``/doc``, most notably the [configuration options](https://github.com/eduMFA/edumfa-credential-provider/blob/main/doc/configuration.rst).
 
-The complete documentation can be found at [readthedocs.io](https://edumfa-credential-provider.readthedocs.io/en/latest/index.html).
+The complete documentation can be found at [readthedocs.io](https://edumfa-credential-provider.readthedocs.io/en/stable/index.html).
 
 ### Dependencies
 

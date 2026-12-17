@@ -1,4 +1,4 @@
-# Version 4.0.0 2026-12-11
+# Version 4.0.0 2026-12-17
 First release of the eduMFA Credential Provider, forked from the privacyIDEA Credential Provider 3.8.0.
 
 ## Breaking changes
@@ -7,6 +7,7 @@ First release of the eduMFA Credential Provider, forked from the privacyIDEA Cre
 * Usernameless login with passkeys, enrolling WebAuthn tokens and offline FIDO are removed. eduMFA offers usernameless login and enrollment only to administrators and has no offline WebAuthn.
 * On machines that are not joined to a domain, the Credential Provider uses the computer name as the logon domain instead of the workgroup name. A `realm-mapping` entry for the workgroup name no longer matches. Map the computer name instead.
 * The installer writes `trusted_rpids` as a comma separated `REG_SZ`, because it cannot read a `REG_MULTI_SZ` back into its dialog. The Credential Provider still reads a `REG_MULTI_SZ`, for example from a GPO. When upgrading from a build that wrote a `REG_MULTI_SZ`, enter the RP IDs again in the installer, or the allowlist is removed.
+* `offline_expiration_days` is removed, only offline FIDO used it. `offline_delete_after_days` now counts the days since the last online refill. The Credential Provider deletes the offline data of a token that was not refilled within that time.
 
 ## Features
 * FIDO authentication with eduMFA WebAuthn tokens ([#8](https://github.com/eduMFA/edumfa-credential-provider/issues/8)). The Credential Provider answers WebAuthn challenges in the second step.

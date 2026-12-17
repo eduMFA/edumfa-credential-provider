@@ -39,18 +39,6 @@ bool EduMFAResponse::isAuthenticationSuccessful() const
 		   || (authenticationStatus == AuthenticationStatus::NOT_SET && challenges.empty() && value);
 }
 
-std::string EduMFAResponse::GetPushMessage()
-{
-	for (auto& challenge : challenges)
-	{
-		if (challenge.type == "push")
-		{
-			return challenge.message;
-		}
-	}
-	return "";
-}
-
 std::string Concatenate(std::vector<std::string> vec)
 {
 	std::string msg;

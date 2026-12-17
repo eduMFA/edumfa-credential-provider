@@ -143,7 +143,7 @@ private:
 
 	void EnterFIDOMode();
 
-	std::optional<FIDOSignRequest> LastSignRequest() const;
+	void ResetAuthSession();
 
 	HRESULT GetSerializationInternal(
 		CREDENTIAL_PROVIDER_GET_SERIALIZATION_RESPONSE* pcpgsr,
@@ -193,9 +193,4 @@ private:
 	std::wstring _pendingErrorMessage;
 	int _lastStatus = S_OK;
 	bool _eduMFASuccess = false;
-
-	// Flag to indicate that the FID_OTP field should be hidden
-	// TODO should be modes?
-	bool _pollEnrollmentInProgress = false;
-	bool _enrollmentInProgress = false;
 };

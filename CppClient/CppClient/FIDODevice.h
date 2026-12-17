@@ -57,10 +57,6 @@ public:
 	bool libfidoDebug = false; // Enable libfido2 debug logging which will be redirected to EDUMFADebug
 
 private:
-	void ReadFirmwareVersion(fido_dev_t* dev);
-	std::string GetFirmwareVersionString() const;
-
-	uint64_t _firmwareVersion = 0;
 	std::string _path;
 	std::string _manufacturer;
 	std::string _product;

@@ -119,7 +119,7 @@ static const FIELD_STATE_PAIR s_rgScenarioPasswordChange[] = {
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_RESET_LINK
 };
 
-// Show only FID_PASSWORD to get the PIN of the Device
+// Show only FID_FIDO_PIN to get the PIN of the device
 static const FIELD_STATE_PAIR s_rgScenarioSecurityKey[] = {
 	{ CPFS_DISPLAY_IN_BOTH, CPFIS_NONE },             // FID_LOGO
 	{ CPFS_DISPLAY_IN_BOTH, CPFIS_NONE },             // FID_LARGE_TEXT

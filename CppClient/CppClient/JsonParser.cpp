@@ -164,8 +164,6 @@ static HRESULT ParseResponseObject(json& jRoot, EduMFAResponse& response)
 			Challenge c;
 			c.type = type;
 			c.message = GetStringOrEmpty(jChallenge, "message");
-			c.serial = GetStringOrEmpty(jChallenge, "serial");
-			c.transactionId = GetStringOrEmpty(jChallenge, "transaction_id");
 			c.image = GetStringOrEmpty(jChallenge, "image");
 
 			if (type == "webauthn")

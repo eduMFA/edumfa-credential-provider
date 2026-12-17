@@ -679,7 +679,7 @@ Mode CCredential::SelectFIDOMode(const std::optional<FIDODevice>& device)
 	EDUMFADebug("SelectFIDOMode using device: " + device->GetProduct());
 
 	// Windows Hello and RDP (which uses Windows Hello) ask for the PIN themselves
-	const auto signRequest = LastSignRequest();
+	const auto& signRequest = _config->lastSignRequest;
 	const bool uvDiscouraged = signRequest && signRequest->userVerification == "discouraged";
 	const bool askPin = device->HasPin() && !device->IsWinHello() && !_config->isRemoteSession && !uvDiscouraged;
 	return askPin ? Mode::SEC_KEY_PIN : Mode::SEC_KEY_NO_PIN;
@@ -697,9 +697,11 @@ void CCredential::EnterFIDOMode()
 	}
 }
 
-std::optional<FIDOSignRequest> CCredential::LastSignRequest() const
+void CCredential::ResetAuthSession()
 {
-	return _config->lastResponseWithChallenge ? _config->lastResponseWithChallenge->webAuthnSignRequest : std::nullopt;
+	_config->lastResponse = std::nullopt;
+	_config->lastSignRequest = std::nullopt;
+	_config->lastTransactionId = "";
 }
 
 HRESULT CCredential::SetMode(Mode mode)
@@ -850,7 +852,7 @@ HRESULT CCredential::SetMode(Mode mode)
 
 	// Determine Link Visibility Flags
 	// Switches between OTP and the WebAuthn challenge
-	bool showFidoLink = IsSecKeyMode(mode) || (mode == Mode::EDUMFA && LastSignRequest());
+	const bool showFidoLink = IsSecKeyMode(mode) || (mode == Mode::EDUMFA && _config->lastSignRequest);
 	_pCredProvCredentialEvents->SetFieldString(
 		this, FID_FIDO_LINK, EDUMFATranslate(IsSecKeyMode(mode) ? TEXT_USE_OTP : TEXT_USE_SECURITY_KEY).c_str());
 	bool showReset = (_config->showResetLink && !_config->IsFirstStep());
@@ -860,7 +862,6 @@ HRESULT CCredential::SetMode(Mode mode)
 	// Hide the links while changing the password
 	if (_config->mode == Mode::CHANGE_PASSWORD)
 	{
-		showFidoLink = false;
 		showReset = false;
 		_pCredProvCredentialEvents->SetFieldState(this, FID_OFFLINE_INFO, CPFS_HIDDEN);
 	}
@@ -895,14 +896,10 @@ HRESULT CCredential::FullReset()
 	HRESULT hr = S_OK;
 	// Reset the credential to the initial state, clearing all fields and resetting the mode.
 	StopPoll();
-	_config->lastResponse = {};
-	_config->lastResponseWithChallenge = std::nullopt;
-	_config->lastTransactionId = "";
+	ResetAuthSession();
 	_config->pushAuthenticationSuccess = false;
 	_eduMFASuccess = false;
 	_lastStatus = S_OK;
-	_enrollmentInProgress = false;
-	_pollEnrollmentInProgress = false;
 
 	// Do not reset the username/domain in CPUS_UNLOCK_WORKSTATION, because it is "locked in".
 	if (_config->provider.cpu != CPUS_UNLOCK_WORKSTATION)
@@ -1188,11 +1185,10 @@ HRESULT CCredential::GetSerializationInternal(
 			// eduMFA says so with the preferred_client_mode, or the local setting is set and there is a sign request,
 			// or when continuing fido (e.g. from NO_DEVICE to PIN)
 			bool continueWithFIDO = false;
-			if (lastResponse)
+			if (lastResponse && _config->lastSignRequest)
 			{
-				continueWithFIDO = lastResponse->preferredMode == "webauthn"
-								   || (_config->webAuthnPreferred && lastResponse->webAuthnSignRequest)
-								   || (IsSecKeyMode(_config->mode) && lastResponse->webAuthnSignRequest);
+				continueWithFIDO = lastResponse->preferredMode == "webauthn" || _config->webAuthnPreferred
+								   || IsSecKeyMode(_config->mode);
 			}
 
 			EDUMFADebug("Continue with FIDO: " + to_string(continueWithFIDO));
@@ -1201,21 +1197,13 @@ HRESULT CCredential::GetSerializationInternal(
 			{
 				continueWithFIDO = false;
 			}
-			// Regular second step, asking for second factor
-			if (_config->IsModeOneOf(Mode::USERNAME, Mode::USERNAMEPASSWORD, Mode::PASSWORD) && _lastStatus == S_OK)
+			// Enter the eduMFA step, or repeat it for another challenge
+			const bool fromFirstStep = _config->IsModeOneOf(Mode::USERNAME, Mode::USERNAMEPASSWORD, Mode::PASSWORD);
+			if (_lastStatus == S_OK && (fromFirstStep || (lastResponse && !lastResponse->challenges.empty())))
 			{
-				EDUMFADebug("Moving to eduMFA step");
-				_config->clearFields = false;
-				*pcpgsr = CPGSR_NO_CREDENTIAL_NOT_FINISHED;
-				if (continueWithFIDO)
-					EnterFIDOMode();
-				else
-					SetMode(Mode::EDUMFA);
-			}
-			// Another challenge was triggered: repeat the eduMFA step
-			else if (lastResponse && !lastResponse->challenges.empty() && _lastStatus == S_OK)
-			{
-				EDUMFADebug("Another challenge was triggered, repeating eduMFA step");
+				EDUMFADebug(
+					fromFirstStep ? "Moving to eduMFA step" : "Another challenge was triggered, repeating eduMFA step");
+				if (fromFirstStep) _config->clearFields = false;
 				*pcpgsr = CPGSR_NO_CREDENTIAL_NOT_FINISHED;
 				if (continueWithFIDO)
 					EnterFIDOMode();
@@ -1256,7 +1244,7 @@ HRESULT CCredential::GetSerializationInternal(
 					case FIDO_ERR_PIN_AUTH_BLOCKED: {
 						errorMessage = EDUMFATranslate(TEXT_FIDO_ERR_PIN_BLOCKED);
 						// If UV is discouraged, we must reset to avoid infinite loop
-						const auto signRequest = lastResponse ? lastResponse->webAuthnSignRequest : std::nullopt;
+						const auto& signRequest = _config->lastSignRequest;
 						if (signRequest && signRequest->userVerification == "discouraged")
 						{
 							resetToFirstStep = true;
@@ -1327,12 +1315,8 @@ HRESULT CCredential::GetSerializationInternal(
 		else if ((_eduMFASuccess || _config->pushAuthenticationSuccess) && _config->credential.password.empty())
 		{
 			EDUMFADebug("eduMFA step completed, moving to Password step");
-			if (_enrollmentInProgress || _pollEnrollmentInProgress)
-			{
-				_enrollmentInProgress = false;
-				_pollEnrollmentInProgress = false;
-				SetDefaultBitmap();
-			}
+			// An enrollment challenge may have replaced the logo
+			SetDefaultBitmap();
 			SetMode(Mode::PASSWORD);
 			*pcpgsr = CPGSR_NO_CREDENTIAL_NOT_FINISHED;
 		}
@@ -1438,7 +1422,6 @@ void CCredential::PushAuthenticationCallback(const EduMFAResponse& response)
 		_config->bypassEduMFA = true;
 		_config->provider.pCredentialProviderEvents->CredentialsChanged(_config->provider.upAdviseContext);
 	}
-	_pollEnrollmentInProgress = false;
 }
 
 bool CCredential::CheckExcludedAccount()
@@ -1606,7 +1589,7 @@ HRESULT CCredential::FIDOAuthentication(IQueryContinueWithStatus* pqcws)
 {
 	EDUMFADebug("FIDO2 Authentication with mode " + _config->ModeString());
 
-	const auto signRequest = LastSignRequest();
+	const auto& signRequest = _config->lastSignRequest;
 	if (!signRequest)
 	{
 		EDUMFADebug("No FIDO2SignRequest available");
@@ -1757,20 +1740,15 @@ HRESULT CCredential::EvaluateResponse(EduMFAResponse& response)
 	if (!response.transactionId.empty())
 	{
 		_config->lastTransactionId = response.transactionId;
-		_enrollmentInProgress = false;
 	}
 
 	if (!response.challenges.empty())
 	{
-		// Save the response so Connect() can find it later for FIDO authentication
-		_config->lastResponseWithChallenge = response;
+		// lastResponse can be overwritten by an error response
+		_config->lastSignRequest = response.webAuthnSignRequest;
 
-		// Only one image can be displayed so take the first challenge
-		// In the main use-case, token enrollment, there will only be a single challenge
-		// because the enrollment is only happening after the authentication is completed
+		// Only one image can be displayed, take the first challenge
 		auto& challenge = response.challenges.at(0);
-
-		// enroll_via_multichallenge setup, implicitly means there is only one challenge
 		if (challenge.image.size() > IMAGE_BASE64_PREFIX.length()
 			&& challenge.image.compare(0, IMAGE_BASE64_PREFIX.length(), IMAGE_BASE64_PREFIX) == 0)
 		{
@@ -1779,22 +1757,12 @@ HRESULT CCredential::EvaluateResponse(EduMFAResponse& response)
 			auto hBitmap = CreateBitmapFromBase64PNG(Convert::ToWString(base64image));
 			if (hBitmap != nullptr && _pCredProvCredentialEvents)
 			{
-				// TODO add mode enrollment?
 				_pCredProvCredentialEvents->SetFieldBitmap(this, FID_LOGO, hBitmap);
 			}
 			else
 			{
 				EDUMFADebug("Conversion to bitmap failed, image will not be displayed.");
 			}
-		}
-
-		if (challenge.type == "push" || challenge.type == "smartphone")
-		{
-			_pollEnrollmentInProgress = true;
-		}
-		else
-		{
-			_enrollmentInProgress = true;
 		}
 	}
 	else

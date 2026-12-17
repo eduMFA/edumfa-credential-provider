@@ -147,10 +147,9 @@ public:
 
 	bool doAutoLogon = false;
 
-	// Save the last response and the last response with challenge, in case lastResponse is an error/fail to be able
-	// to show the challenges again
 	std::optional<EduMFAResponse> lastResponse;
-	std::optional<EduMFAResponse> lastResponseWithChallenge;
+	// From the last response with challenges
+	std::optional<FIDOSignRequest> lastSignRequest;
 	std::string lastTransactionId = "";
 
 	std::wstring excludedAccount = L"";

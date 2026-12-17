@@ -21,7 +21,6 @@
 #include "FIDODevice.h"
 #include "Logger.h"
 #include <memory>
-#include <sstream>
 
 constexpr size_t maxDevices = 64;
 
@@ -271,7 +270,6 @@ FIDODevice::FIDODevice(const fido_dev_info_t* devinfo, bool log)
 		_product = fido_dev_info_product_string(devinfo);
 		_hasPin = fido_dev_has_pin(dev.get());
 		_isWinHello = fido_dev_is_winhello(dev.get());
-		ReadFirmwareVersion(dev.get());
 		if (log)
 			EDUMFADebug(
 				"New FIDO device: " + ToString() + " hasPin: " + std::to_string(_hasPin)
@@ -281,7 +279,7 @@ FIDODevice::FIDODevice(const fido_dev_info_t* devinfo, bool log)
 
 std::string FIDODevice::ToString() const
 {
-	return "[" + _manufacturer + "][" + _product + "][" + GetFirmwareVersionString() + "][" + _path + "]";
+	return "[" + _manufacturer + "][" + _product + "][" + _path + "]";
 }
 
 int FIDODevice::Sign(
@@ -329,42 +327,4 @@ int FIDODevice::Sign(
 		pbUserHandle ? std::string(reinterpret_cast<const char*>(pbUserHandle), cbUserHandle) : std::string();
 
 	return FIDO_OK;
-}
-
-std::string FIDODevice::GetFirmwareVersionString() const
-{
-	if (_firmwareVersion == 0) return "Unknown";
-
-	// Try to parse firmware version as major.minor.patch
-	unsigned int major = (_firmwareVersion >> 16) & 0xFF;
-	unsigned int minor = (_firmwareVersion >> 8) & 0xFF;
-	unsigned int patch = _firmwareVersion & 0xFF;
-
-	std::stringstream ss;
-	ss << std::dec << major << "." << minor << "." << patch;
-
-	ss << " (Raw: 0x" << std::hex << _firmwareVersion << ")";
-
-	return ss.str();
-}
-
-void FIDODevice::ReadFirmwareVersion(fido_dev_t* dev)
-{
-	fido_cbor_info_t* info = fido_cbor_info_new();
-	if (info == NULL)
-	{
-		EDUMFAError("Unable to allocate memory for fido_cbor_info_t!");
-		return;
-	}
-	// This call may block
-	const int res = fido_dev_get_cbor_info(dev, info);
-	if (res == FIDO_OK)
-	{
-		_firmwareVersion = fido_cbor_info_fwversion(info);
-	}
-	else
-	{
-		EDUMFAError("fido_dev_get_cbor_info: " + std::string(fido_strerr(res)) + " code: " + std::to_string(res));
-	}
-	fido_cbor_info_free(&info);
 }

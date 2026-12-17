@@ -129,8 +129,7 @@ HRESULT EduMFA::ValidateCheck(
 	const std::wstring& otp,
 	EduMFAResponse& responseObj,
 	const std::string& transactionId,
-	const std::wstring& upn,
-	const std::map<std::string, std::string>& headers)
+	const std::wstring& upn)
 {
 	EDUMFADebug(__FUNCTION__);
 	map<string, string> parameters = {
@@ -140,7 +139,7 @@ HRESULT EduMFA::ValidateCheck(
 	{
 		parameters.try_emplace("transaction_id", transactionId);
 	}
-	return SendValidateCheck(username, domain, upn, std::move(parameters), headers, responseObj);
+	return SendValidateCheck(username, domain, upn, std::move(parameters), {}, responseObj);
 }
 
 HRESULT EduMFA::SendValidateCheck(

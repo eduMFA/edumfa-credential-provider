@@ -71,8 +71,7 @@ public:
 		const std::wstring& otp,
 		EduMFAResponse& responseObj,
 		const std::string& transactionId = std::string(),
-		const std::wstring& upn = std::wstring(),
-		const std::map<std::string, std::string>& headers = std::map<std::string, std::string>());
+		const std::wstring& upn = std::wstring());
 
 	// Answer a WebAuthn challenge. The Origin header must match the origin in the client data.
 	HRESULT ValidateCheckFIDO(

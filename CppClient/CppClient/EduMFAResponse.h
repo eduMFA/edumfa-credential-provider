@@ -44,8 +44,6 @@ public:
 
 	bool isAuthenticationSuccessful() const;
 
-	std::string GetPushMessage();
-
 	// The WebAuthn challenges merged into one sign request
 	std::optional<FIDOSignRequest> webAuthnSignRequest = std::nullopt;
 

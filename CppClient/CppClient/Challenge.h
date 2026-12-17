@@ -23,9 +23,6 @@ class Challenge
 {
 public:
 	std::string message;
-	std::string transactionId;
-	std::string serial;
 	std::string type;
 	std::string image;
-	std::string clientMode;
 };

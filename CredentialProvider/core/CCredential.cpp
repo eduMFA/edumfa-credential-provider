@@ -103,6 +103,12 @@ HRESULT CCredential::Initialize(
 		wstrDomainname = wstring(domainName);
 		_initialDomain = wstrDomainname;
 	}
+	else
+	{
+		// Without a logon domain, accounts are local
+		wstrDomainname = Utilities::ComputerName();
+		_initialDomain = wstrDomainname;
+	}
 
 	if (NOT_EMPTY(password))
 	{

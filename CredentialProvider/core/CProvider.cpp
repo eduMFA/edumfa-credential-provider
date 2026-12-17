@@ -447,7 +447,8 @@ HRESULT CProvider::GetCredentialAt(__in DWORD dwIndex, __deref_out ICredentialPr
 				{
 					serializedDomain = nullptr;
 				}
-				else if (join_status == NetSetupUnjoined || join_status == NetSetupUnknownStatus)
+				// A workgroup name is no logon domain, local accounts need the computer name
+				else if (join_status != NetSetupDomainName)
 				{
 					NetApiBufferFree(serializedDomain);
 					serializedDomain = nullptr;

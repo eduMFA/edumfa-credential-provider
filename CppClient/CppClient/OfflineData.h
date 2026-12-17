@@ -56,5 +56,5 @@ public:
 	int rounds = 10000;
 	int count = 0; // Max OTPs that will be stored offline
 
-	time_t expiration = 0;
+	time_t expiration = 0; // Deleted after this time unless refilled, 0 = never
 };

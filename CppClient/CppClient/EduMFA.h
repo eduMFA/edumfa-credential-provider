@@ -45,11 +45,7 @@ public:
 	EduMFA(const EduMFAConfig& config) :
 		_config(config),
 		_endpoint(config),
-		offlineHandler(
-			config.offlineFilePath,
-			config.offlineTryWindow,
-			config.offlineExpirationDays,
-			config.offlineDeleteAfterDays) {};
+		offlineHandler(config.offlineFilePath, config.offlineTryWindow, config.offlineDeleteAfterDays) {};
 
 	~EduMFA();
 

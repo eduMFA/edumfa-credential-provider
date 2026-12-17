@@ -111,6 +111,7 @@ void Configuration::Load()
 	// Connection settings
 	piconfig.hostname = rr.GetWString(L"hostname");
 	wstring tmp = rr.GetWString(L"path");
+	// Placeholder written by older installers
 	piconfig.path = (tmp == L"/path/to/edumfa" ? L"" : tmp);
 	piconfig.port = rr.GetInt(L"custom_port");
 	piconfig.ignoreUnknownCA = rr.GetBool(L"ssl_ignore_unknown_ca");
@@ -171,7 +172,6 @@ void Configuration::Load()
 	piconfig.offlineDeleteAfterDays = rr.GetInt(L"offline_delete_after_days");
 	piconfig.offlineFilePath = rr.GetWString(L"offline_file");
 	piconfig.offlineTryWindow = rr.GetInt(L"offline_try_window");
-	checkAllOfflineCredentials = rr.GetBool(L"check_all_offline_credentials");
 
 	piconfig.sendUPN = rr.GetBool(L"send_upn");
 	resolveUPN = rr.GetBool(L"resolve_upn");
@@ -204,20 +204,20 @@ void Configuration::Load()
 
 	// FIDO / WebAuthn
 	webAuthnPreferred = rr.GetBool(L"webauthn_preferred");
-	webAuthnOfflineNoPIN = rr.GetBool(L"webauthn_offline_no_pin");
-	webAuthnOfflineSecondStep = rr.GetBool(L"webauthn_offline_second_step");
-	webAuthnOfflinePreferred = rr.GetBool(L"webauthn_offline_preferred");
-	webAuthnOfflineHideFirstStep = rr.GetBool(L"webauthn_offline_hide_first_step");
-	disablePasskey = rr.GetBool(L"disable_passkey");
-	if (disablePasskey)
+	// The installer writes a comma separated REG_SZ, because MSI cannot read a REG_MULTI_SZ back into its dialog
+	trustedRPIDs.clear();
+	for (const auto& entry : rr.GetMultiSZ(L"trusted_rpids"))
 	{
-		EDUMFADebug("Passkey usage is disabled via configuration, also disabling passkey_first_step.");
+		wstringstream entries(entry);
+		for (wstring rpId; getline(entries, rpId, L',');)
+		{
+			const auto first = rpId.find_first_not_of(L" \t");
+			if (first != wstring::npos)
+			{
+				trustedRPIDs.push_back(rpId.substr(first, rpId.find_last_not_of(L" \t") - first + 1));
+			}
+		}
 	}
-	else
-	{
-		passkeyFirstStep = rr.GetBool(L"passkey_first_step");
-	}
-	trustedRPIDs = rr.GetMultiSZ(L"trusted_rpids");
 	libfidoDebug = rr.GetBool(L"libfido_debug");
 
 	// invert name and logic for explicit disable
@@ -359,12 +359,6 @@ void Configuration::LogConfig()
 
 	// FIDO / WebAuthn
 	PrintIfIntIsNotNull("WebAuthn preferred", webAuthnPreferred);
-	PrintIfIntIsNotNull("WebAuthn offline no PIN", webAuthnOfflineNoPIN);
-	PrintIfIntIsNotNull("WebAuthn offline second step", webAuthnOfflineSecondStep);
-	PrintIfIntIsNotNull("WebAuthn offline preferred", webAuthnOfflinePreferred);
-	PrintIfIntIsNotNull("WebAuthn offline hide first step", webAuthnOfflineHideFirstStep);
-	PrintIfIntIsNotNull("Disable passkey", disablePasskey);
-	PrintIfIntIsNotNull("Passkey first step", passkeyFirstStep);
 	if (!trustedRPIDs.empty())
 	{
 		EDUMFADebug(L"Trusted RPIDs: " + Convert::JoinW(trustedRPIDs, L", "));
@@ -374,7 +368,6 @@ void Configuration::LogConfig()
 	PrintIfStringNotEmpty(L"Offline file path", piconfig.offlineFilePath);
 	PrintIfIntIsNotNull("Offline try window", piconfig.offlineTryWindow);
 	PrintIfIntIsNotValue("Offline refill threshold", offlineTreshold, 10);
-	PrintIfIntIsNotNull("Check all offline credentials", checkAllOfflineCredentials);
 	PrintIfIntIsNotNull("Offline show info", offlineShowInfo);
 	PrintIfIntIsNotNull("Offline expiration days", piconfig.offlineExpirationDays);
 	PrintIfIntIsNotNull("Offline delete after days", piconfig.offlineDeleteAfterDays);

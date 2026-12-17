@@ -135,12 +135,15 @@ private:
 	HRESULT SetMode(Mode mode);
 	std::wstring ResolveUpnToNetBios(const std::wstring& upn);
 	HRESULT ResetMode(bool resetToFirstStep = false);
-	bool AttemptStartPasskey();
 	HRESULT SetDomainHint(std::wstring domain);
 
 	HRESULT SetOfflineInfo(std::string username);
 
-	Mode SelectFIDOMode(std::string userVerification = "", bool offline = false);
+	Mode SelectFIDOMode(const std::optional<FIDODevice>& device);
+
+	void EnterFIDOMode();
+
+	void ResetAuthSession();
 
 	HRESULT GetSerializationInternal(
 		CREDENTIAL_PROVIDER_GET_SERIALIZATION_RESPONSE* pcpgsr,
@@ -157,8 +160,6 @@ private:
 
 	HRESULT FIDOAuthentication(IQueryContinueWithStatus* pqcws);
 
-	HRESULT FIDORegistration(IQueryContinueWithStatus* pqcws);
-
 	HRESULT EvaluateResponse(EduMFAResponse& response);
 
 	HRESULT LoadBitmapFromPathOrResource(const std::wstring& bitmapPath, HBITMAP* phbmp);
@@ -167,10 +168,10 @@ private:
 
 	bool IsRpIdAllowed(const std::string& rpId);
 
-	std::optional<FIDODevice> GetPreferredFIDODevice();
+	std::optional<FIDODevice> GetPreferredFIDODevice(bool log = true);
 
 	// Waits until a FIDO2 device is found or the search is cancelled. If the search is cancelled, an empty optional is returned
-	// and _fidoDeviceSearchCancelled is set to true.
+	// and _lastStatus is set to FIDO_ERR_OPERATION_DENIED.
 	// Checks every 200ms if a device is found. Default timeout is 5 minutes.
 	std::optional<FIDODevice> WaitForFIDODevice(IQueryContinueWithStatus* pqcws, int timeoutMs = 300000);
 
@@ -185,7 +186,6 @@ private:
 	// the field held in _rgCredProvFieldDescriptors.
 	wchar_t* _rgFieldStrings[FID_NUM_FIELDS];
 	Microsoft::WRL::ComPtr<ICredentialProviderCredentialEvents> _pCredProvCredentialEvents;
-	DWORD _dwComboIndex;
 	EduMFA _eduMFA;
 	std::shared_ptr<Configuration> _config;
 	Utilities _util;
@@ -193,16 +193,4 @@ private:
 	std::wstring _pendingErrorMessage;
 	int _lastStatus = S_OK;
 	bool _eduMFASuccess = false;
-	bool _fidoDeviceSearchCancelled = false;
-	bool _modeSwitched = false;
-	std::optional<FIDOSignRequest> _passkeyChallenge = std::nullopt;
-	bool _passkeyRegistrationFailed = false;
-
-	FIDOSignResponse _currentSignResponse;
-	DWORD _selectedAssertionIndex = 0;
-
-	// Flag to indicate that the FID_OTP field should be hidden
-	// TODO should be modes?
-	bool _pollEnrollmentInProgress = false;
-	bool _enrollmentInProgress = false;
 };

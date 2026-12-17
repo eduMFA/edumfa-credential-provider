@@ -19,7 +19,6 @@
 
 #pragma once
 #include "Challenge.h"
-#include "FIDORegistrationRequest.h"
 #include "FIDOSignRequest.h"
 #include "AuthenticationStatus.h"
 #include <optional>
@@ -45,32 +44,10 @@ public:
 
 	bool isAuthenticationSuccessful() const;
 
-	std::string GetPushMessage();
-
-	// Returns a single FIDOSignRequest in which, if there are multiple challenges, the credential ids have been merged
-	// However, challenges for passkey (trigger_by_pin can lead to having classic challenge-response like passkey) and webauthn are not compatible
-	// for legacy encoding reasons. Therefore, if both types are present, passkey will be prioritized, a log message will be emitted and webauthn challenges ignored.
-	std::optional<FIDOSignRequest> GetFIDOSignRequest();
-
-	std::string GetFIDOMessage();
+	// The WebAuthn challenges merged into one sign request
+	std::optional<FIDOSignRequest> webAuthnSignRequest = std::nullopt;
 
 	std::string GetNonFIDOMessage(); // everything except FIDO token
 
 	std::string preferredMode;
-
-	std::optional<std::string> username = std::nullopt;
-
-	std::optional<FIDORegistrationRequest> passkeyRegistration = std::nullopt;
-
-	std::optional<FIDOSignRequest> passkeyChallenge = std::nullopt;
-
-	bool IsVersionHigherOrEqual(int major, int minor = 0, int patch = 0) const;
-
-	int eduMFAVersionMajor = 99;
-	int eduMFAVersionMinor = 99;
-	int eduMFAVersionPatch = 99;
-	std::string eduMFAVersionSuffix = ""; // like dev0, beta1
-
-	bool isEnrollViaMultichallenge = false; // true for a multichallenge response, e.g. FIDO2 registration
-	bool isEnrollCancellable = false;       // true if the enrollment can be cancelled by the user
 };

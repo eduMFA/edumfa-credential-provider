@@ -331,12 +331,6 @@ HRESULT CProvider::GetFieldDescriptorAt(__in DWORD dwIndex, __deref_out CREDENTI
 		case FID_FIDO_PIN:
 			label = EDUMFATranslate(TEXT_FIDO_PIN_HINT);
 			break;
-		case FID_NEW_PIN_1:
-			label = EDUMFATranslate(TEXT_NEW_PIN_HINT);
-			break;
-		case FID_NEW_PIN_2:
-			label = EDUMFATranslate(TEXT_NEW_PIN_REPEAT_HINT);
-			break;
 		default:
 			break;
 		}
@@ -453,7 +447,8 @@ HRESULT CProvider::GetCredentialAt(__in DWORD dwIndex, __deref_out ICredentialPr
 				{
 					serializedDomain = nullptr;
 				}
-				else if (join_status == NetSetupUnjoined || join_status == NetSetupUnknownStatus)
+				// A workgroup name is no logon domain, local accounts need the computer name
+				else if (join_status != NetSetupDomainName)
 				{
 					NetApiBufferFree(serializedDomain);
 					serializedDomain = nullptr;

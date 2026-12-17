@@ -38,7 +38,6 @@
 #include "Convert.h"
 #include "Logger.h"
 #include "FIDODevice.h"
-#include "FIDOException.h"
 #include "Mode.h"
 
 #include <lm.h>
@@ -65,8 +64,6 @@ CCredential::CCredential(std::shared_ptr<Configuration> c) :
 	_cRef = 1;
 
 	DllAddRef();
-
-	_dwComboIndex = 0;
 
 	ZERO(_rgCredProvFieldDescriptors);
 	ZERO(_rgFieldStatePairs);
@@ -104,6 +101,12 @@ HRESULT CCredential::Initialize(
 	if (NOT_EMPTY(domainName))
 	{
 		wstrDomainname = wstring(domainName);
+		_initialDomain = wstrDomainname;
+	}
+	else
+	{
+		// Without a logon domain, accounts are local
+		wstrDomainname = Utilities::ComputerName();
 		_initialDomain = wstrDomainname;
 	}
 
@@ -322,30 +325,15 @@ try
 			// Only set the mode intially. Afterwards, keep the mode
 			if (_config->IsFirstStep())
 			{
-				bool passkeyStarted = false;
-
-				if (_config->passkeyFirstStep && !_config->disablePasskey)
+				// In CPUS_UNLOCK_WORKSTATION the username is already set, so we do not need to set it again.
+				// To be able to use two_step_send_(empty_)password, set mode to password then MFA.
+				if (_config->provider.cpu == CPUS_UNLOCK_WORKSTATION)
 				{
-					if (AttemptStartPasskey())
-					{
-						passkeyStarted = true;
-						// Trigger immediate execution (Connect) to start device polling
-						*pbAutoLogon = TRUE;
-					}
+					hr = SetMode(Mode::PASSWORD);
 				}
-
-				if (!passkeyStarted)
+				else
 				{
-					// In CPUS_UNLOCK_WORKSTATION the username is already set, so we do not need to set it again.
-					// To be able to use two_step_send_(empty_)password, set mode to password then MFA.
-					if (_config->provider.cpu == CPUS_UNLOCK_WORKSTATION)
-					{
-						hr = SetMode(Mode::PASSWORD);
-					}
-					else
-					{
-						hr = SetMode(_config->GetFirstStepMode());
-					}
+					hr = SetMode(_config->GetFirstStepMode());
 				}
 			}
 		}
@@ -399,11 +387,11 @@ try
 		_rgFieldStrings, _rgCredProvFieldDescriptors, this, _pCredProvCredentialEvents.Get(),
 		CLEAR_FIELDS_EDIT_AND_CRYPT);
 	SetOfflineInfo("");
-	hr = ResetMode();
+	// The challenge is stale and the user is cleared below, so start over
+	hr = ResetMode(true);
 	_config->credential.domain = L"";
 	_config->credential.username = L"";
 	_config->credential.password = L"";
-	_config->lastTransactionId = "";
 	// Reset password changing in case another user wants to log in
 	_config->credential.passwordChanged = false;
 	_config->credential.passwordMustChange = false;
@@ -646,31 +634,6 @@ catch (...)
 	return E_FAIL;
 }
 
-bool CCredential::AttemptStartPasskey()
-{
-	EDUMFADebug("Attempting to start Passkey flow...");
-	_config->usePasskey = true;
-	EduMFAResponse res;
-
-	const auto hr = _eduMFA.ValidateInitialize(res);
-	if (FAILED(hr) || !res.passkeyChallenge)
-	{
-		EDUMFADebug("Failed to initialize Passkey: " + Convert::LongToHexString(hr));
-		// Reset
-		_config->usePasskey = false;
-		_passkeyChallenge = std::nullopt;
-		return false;
-	}
-
-	_passkeyChallenge = res.passkeyChallenge.value();
-	std::string uv = _passkeyChallenge.value().userVerification;
-
-	const auto mode = SelectFIDOMode(uv, false);
-	SetMode(mode);
-
-	return true;
-}
-
 HRESULT CCredential::SetOfflineInfo(std::string username)
 {
 	if (!_pCredProvCredentialEvents)
@@ -689,21 +652,13 @@ HRESULT CCredential::SetOfflineInfo(std::string username)
 			wstring message = EDUMFATranslate(TEXT_AVAILABLE_OFFLINE_TOKEN);
 			for (auto& pair : offlineInfo)
 			{
-				if (pair.first.rfind("WAN", 0) == 0 || pair.first.rfind("PIPK", 0) == 0)
-				{
-					// <serial> (FIDO2)
-					message.append(Convert::ToWString(pair.first)).append(L" (FIDO2)\n");
-				}
-				else
-				{
-					// <serial> (XX OTPs remaining)
-					message.append(Convert::ToWString(pair.first))
-						.append(L" (")
-						.append(to_wstring(pair.second))
-						.append(L" ")
-						.append(EDUMFATranslate(TEXT_OTPS_REMAINING))
-						.append(L")\n");
-				}
+				// <serial> (XX OTPs remaining)
+				message.append(Convert::ToWString(pair.first))
+					.append(L" (")
+					.append(to_wstring(pair.second))
+					.append(L" ")
+					.append(EDUMFATranslate(TEXT_OTPS_REMAINING))
+					.append(L")\n");
 			}
 
 			infoSet = true;
@@ -720,78 +675,44 @@ HRESULT CCredential::SetOfflineInfo(std::string username)
 	return hr;
 }
 
-// Determine the status of FIDO2 devices, the local config and the last response from eduMFA to return the mode based on that.
-// It can be one of the following:
-// - Mode::SEC_KEY_PIN
-// - Mode::SEC_KEY_NO_PIN
-// - Mode::SEC_KEY_NO_DEVICE
-Mode CCredential::SelectFIDOMode(std::string userVerification, bool offline)
+Mode CCredential::SelectFIDOMode(const std::optional<FIDODevice>& device)
 {
-	EDUMFADebug(__FUNCTION__);
-	bool uvDiscouraged = false;
-
-	if (userVerification.empty())
-	{
-		// WebAuthn / Passkey triggered by PIN, challenge is in last response
-		const auto signRequest = _config->lastResponseWithChallenge
-									 ? _config->lastResponseWithChallenge->GetFIDOSignRequest()
-									 : std::nullopt;
-		if (signRequest)
-		{
-			offline = false;
-			uvDiscouraged = signRequest->userVerification == "discouraged";
-		}
-		// Passkey standard, challenge is in _passkeyChallenge
-		else if (_passkeyChallenge.has_value())
-		{
-			offline = false;
-			uvDiscouraged = _passkeyChallenge->userVerification == "discouraged";
-		}
-		else
-		{
-			offline = true;
-		}
-	}
-	else
-	{
-		uvDiscouraged = userVerification == "discouraged";
-	}
-
-	auto deviceOpt = GetPreferredFIDODevice();
-
-	if (!deviceOpt.has_value())
+	if (!device)
 	{
 		EDUMFADebug("No FIDO2 devices found");
 		return Mode::SEC_KEY_NO_DEVICE;
 	}
+	EDUMFADebug("SelectFIDOMode using device: " + device->GetProduct());
 
-	FIDODevice device = deviceOpt.value();
-	EDUMFADebug("SelectFIDOMode using device: " + device.GetProduct());
+	// Windows Hello and RDP (which uses Windows Hello) ask for the PIN themselves
+	const auto& signRequest = _config->lastSignRequest;
+	const bool uvDiscouraged = signRequest && signRequest->userVerification == "discouraged";
+	const bool askPin = device->HasPin() && !device->IsWinHello() && !_config->isRemoteSession && !uvDiscouraged;
+	return askPin ? Mode::SEC_KEY_PIN : Mode::SEC_KEY_NO_PIN;
+}
 
-	// Check capabilities
-	if (device.IsWinHello())
+void CCredential::EnterFIDOMode()
+{
+	const auto mode = SelectFIDOMode(GetPreferredFIDODevice());
+	SetMode(mode);
+	// Without PIN input, go to Connect directly
+	if (mode != Mode::SEC_KEY_PIN)
 	{
-		return Mode::SEC_KEY_NO_PIN;
+		_config->doAutoLogon = true;
+		_config->provider.pCredentialProviderEvents->CredentialsChanged(_config->provider.upAdviseContext);
 	}
+}
 
-	if (_config->isRemoteSession)
-	{
-		EDUMFADebug("Not requesting PIN because it is a remote session");
-		return Mode::SEC_KEY_NO_PIN;
-	}
-	else if (device.HasPin() && ((!uvDiscouraged && !offline) || (!_config->webAuthnOfflineNoPIN && offline)))
-	{
-		return Mode::SEC_KEY_PIN;
-	}
-
-	return Mode::SEC_KEY_NO_PIN;
+void CCredential::ResetAuthSession()
+{
+	_config->lastResponse = std::nullopt;
+	_config->lastSignRequest = std::nullopt;
+	_config->lastTransactionId = "";
 }
 
 HRESULT CCredential::SetMode(Mode mode)
 {
-	EDUMFADebug(
-		"SetMode: New Mode=" + _config->ModeToString(mode) + ", old Mode=" + _config->ModeString()
-		+ ", passkey = " + to_string(_config->usePasskey) + ", offlineFIDO = " + to_string(_config->useOfflineFIDO));
+	EDUMFADebug("SetMode: New Mode=" + _config->ModeToString(mode) + ", old Mode=" + _config->ModeString());
 
 	if (_pCredProvCredentialEvents == nullptr)
 	{
@@ -811,7 +732,6 @@ HRESULT CCredential::SetMode(Mode mode)
 	// Configure Fields & Submit Button based on Mode
 	const FIELD_STATE_PAIR* pFieldStates = nullptr;
 	DWORD submitButtonField = FID_PASSWORD;
-	CREDENTIAL_PROVIDER_FIELD_INTERACTIVE_STATE pinState = CPFIS_FOCUSED;
 
 	switch (mode)
 	{
@@ -839,8 +759,6 @@ HRESULT CCredential::SetMode(Mode mode)
 
 		// Force OTP field visibility
 		_pCredProvCredentialEvents->SetFieldState(this, FID_OTP, CPFS_DISPLAY_IN_SELECTED_TILE);
-		_pCredProvCredentialEvents->SetFieldString(
-			this, FID_FIDO_ONLINE, EDUMFATranslate(TEXT_USE_ONLINE_FIDO).c_str());
 
 		// Determine small text based on errors/response
 		smallText = EDUMFATranslate(TEXT_OTP_PROMPT);
@@ -865,53 +783,12 @@ HRESULT CCredential::SetMode(Mode mode)
 		_pCredProvCredentialEvents->SetFieldString(this, FID_PASSWORD, _config->credential.password.c_str());
 		break;
 
-	case Mode::SEC_KEY_SET_PIN:
-		pFieldStates = &s_rgScenarioSetPin[0];
-		submitButtonField = FID_NEW_PIN_2;
-		smallText = EDUMFATranslate(TEXT_SET_NEW_SEC_KEY_PIN);
-		break;
-
-	case Mode::SEC_KEY_SELECT_USER:
-		pFieldStates = &s_rgScenarioSelectUser[0];
-		submitButtonField = FID_USER_SELECT;
-		smallText = EDUMFATranslate(TEXT_SELECT_USER);
-		// Ensure the ComboBox is focused
-		_pCredProvCredentialEvents->SetFieldInteractiveState(this, FID_USER_SELECT, CPFIS_FOCUSED);
-		break;
-
-	case Mode::SEC_KEY_REG_PIN:
-	case Mode::SEC_KEY_REG:
 	case Mode::SEC_KEY_PIN:
 	case Mode::SEC_KEY_NO_DEVICE:
 	case Mode::SEC_KEY_NO_PIN:
 		pFieldStates = &s_rgScenarioSecurityKey[0];
 		submitButtonField = FID_FIDO_PIN;
-
-		// PIN Field State logic
-		if (mode == Mode::SEC_KEY_NO_PIN)
-			pinState = CPFIS_NONE;
-		else
-			pinState = CPFIS_FOCUSED;
-
-		_pCredProvCredentialEvents->SetFieldInteractiveState(this, FID_FIDO_PIN, pinState);
-
-		// Link Text logic
-		if (_config->usePasskey)
-			_pCredProvCredentialEvents->SetFieldString(
-				this, FID_FIDO_ONLINE, EDUMFATranslate(TEXT_LOGIN_WITH_USERNAME).c_str());
-		else
-			_pCredProvCredentialEvents->SetFieldString(this, FID_FIDO_ONLINE, EDUMFATranslate(TEXT_USE_OTP).c_str());
-
-		// Text Logic
-		if (mode == Mode::SEC_KEY_REG_PIN)
-		{
-			if (_lastStatus == FIDO_ERR_PIN_INVALID)
-				smallText = EDUMFATranslate(TEXT_FIDO_ERR_PIN_INVALID);
-			else
-				smallText =
-					EDUMFATranslate(TEXT_PASSKEY_REGISTRATION) + L". " + EDUMFATranslate(TEXT_SEC_KEY_ENTER_PIN_PROMPT);
-		}
-		else if (mode == Mode::SEC_KEY_PIN)
+		if (mode == Mode::SEC_KEY_PIN)
 		{
 			smallText = EDUMFATranslate(TEXT_SEC_KEY_ENTER_PIN_PROMPT);
 		}
@@ -929,22 +806,7 @@ HRESULT CCredential::SetMode(Mode mode)
 	if (pFieldStates) hr = _util.SetFieldStatePairBatch(this, _pCredProvCredentialEvents.Get(), pFieldStates);
 	_pCredProvCredentialEvents->SetFieldSubmitButton(this, FID_SUBMIT_BUTTON, submitButtonField);
 
-	// Set Focus Logic
-	if (mode == Mode::SEC_KEY_SET_PIN)
-	{
-		// Force Old Password and OTP to hidden (overriding the scenario default)
-		_pCredProvCredentialEvents->SetFieldState(this, FID_PASSWORD, CPFS_HIDDEN);
-		_pCredProvCredentialEvents->SetFieldState(this, FID_OTP, CPFS_HIDDEN);
-	}
-	if (mode == Mode::SEC_KEY_PIN)
-	{
-		_pCredProvCredentialEvents->SetFieldInteractiveState(this, FID_FIDO_PIN, CPFIS_FOCUSED);
-	}
-
 	// Configure Common Text Elements
-
-	// Offline Link Text
-	_pCredProvCredentialEvents->SetFieldString(this, FID_FIDO_OFFLINE, EDUMFATranslate(TEXT_USE_OFFLINE_FIDO).c_str());
 
 	// Large Text (Username or Login Text)
 	std::wstring largeText;
@@ -981,13 +843,6 @@ HRESULT CCredential::SetMode(Mode mode)
 		_pCredProvCredentialEvents->SetFieldState(this, FID_SUBTEXT, CPFS_HIDDEN);
 	}
 
-	if (mode == Mode::SEC_KEY_SET_PIN)
-	{
-		// Now it is safe to hide them. The scenario has already been applied.
-		_pCredProvCredentialEvents->SetFieldState(this, FID_PASSWORD, CPFS_HIDDEN);
-		_pCredProvCredentialEvents->SetFieldState(this, FID_OTP, CPFS_HIDDEN);
-	}
-
 	// Focus Password field if Username is already present
 	PWSTR currentUsername = nullptr;
 	if (SUCCEEDED(this->GetStringValue(FID_USERNAME, &currentUsername)))
@@ -1002,83 +857,24 @@ HRESULT CCredential::SetMode(Mode mode)
 	// Configure Command Links (Visibility & Text)
 
 	// Determine Link Visibility Flags
-	bool showFidoOnline = (mode > Mode::SEC_KEY_ANY);
-	bool showFidoOffline = false;
+	// Switches between OTP and the WebAuthn challenge
+	const bool showFidoLink = IsSecKeyMode(mode) || (mode == Mode::EDUMFA && _config->lastSignRequest);
+	_pCredProvCredentialEvents->SetFieldString(
+		this, FID_FIDO_LINK, EDUMFATranslate(IsSecKeyMode(mode) ? TEXT_USE_OTP : TEXT_USE_SECURITY_KEY).c_str());
 	bool showReset = (_config->showResetLink && !_config->IsFirstStep());
 
-	// FIDO Online Link: Passkey offered in first step or WebAuthn/Passkey challenge-response
-	if (_config->IsFirstStep() && !_config->disablePasskey)
-	{
-		_pCredProvCredentialEvents->SetFieldString(this, FID_FIDO_ONLINE, EDUMFATranslate(TEXT_USE_PASSKEY).c_str());
-		showFidoOnline = true;
-	}
-	else if (_config->lastResponseWithChallenge && _config->lastResponseWithChallenge->GetFIDOSignRequest())
-	{
-		showFidoOnline = true;
-	}
-
-	// FIDO Offline Link
-	if (_config->webAuthnOfflineSecondStep || _config->IsFirstStep())
-	{
-		// Check if explicitly hidden in config
-		const bool hiddenInFirstStep =
-			(_config->IsModeOneOf(Mode::USERNAME, Mode::USERNAMEPASSWORD, Mode::PASSWORD)
-			 && _config->webAuthnOfflineHideFirstStep);
-
-		if (!hiddenInFirstStep)
-		{
-			// Show if ANY data exists on the machine (generic, for usernameless auth)
-			// or if the specifically typed user has data (when username+password has already been entered, so second step here)
-			if (_config->IsFirstStep())
-			{
-				if (!_eduMFA.offlineHandler.GetAllFIDOData().empty())
-				{
-					showFidoOffline = true;
-				}
-			}
-			else
-			{
-				if (_eduMFA.OfflineFIDODataExistsFor(_config->credential.username))
-				{
-					showFidoOffline = true;
-				}
-			}
-		}
-	}
-
-	// Special Case: Offline link in Second Step to make it look the same as online authentication ("seamless").
-	// Only show if the setting is enabled AND the current user actually has offline data.
-	if ((mode == Mode::EDUMFA || mode > Mode::SEC_KEY_ANY) && _config->webAuthnOfflineSecondStep && !showFidoOnline)
-	{
-		// Check if THIS user has data.
-		if (_eduMFA.OfflineFIDODataExistsFor(_config->credential.username))
-		{
-			_pCredProvCredentialEvents->SetFieldString(
-				this, FID_FIDO_OFFLINE, EDUMFATranslate(TEXT_USE_ONLINE_FIDO).c_str());
-			showFidoOffline = true;
-		}
-	}
-
-	// Special Case: Hide Reset Link in Passkey mode
-	if (_config->usePasskey && _config->mode > Mode::SEC_KEY_ANY) showReset = false;
 	if (_config->provider.cpu == CPUS_UNLOCK_WORKSTATION && mode == Mode::PASSWORD) showReset = false;
 
-	// Overrides: Hide EVERYTHING during Enrollment or Change Password or User selection
-	if (_config->IsModeOneOf(
-			Mode::SEC_KEY_REG, Mode::SEC_KEY_REG_PIN, Mode::CHANGE_PASSWORD, Mode::SEC_KEY_SET_PIN,
-			Mode::SEC_KEY_SELECT_USER))
+	// Hide the links while changing the password
+	if (_config->mode == Mode::CHANGE_PASSWORD)
 	{
-		showFidoOnline = false;
-		showFidoOffline = false;
 		showReset = false;
 		_pCredProvCredentialEvents->SetFieldState(this, FID_OFFLINE_INFO, CPFS_HIDDEN);
 	}
 
-	// Apply states to links (FIDO Online, FIDO Offline, Reset)
+	// Apply states to links (FIDO, Reset)
 	_pCredProvCredentialEvents->SetFieldState(
-		this, FID_FIDO_ONLINE, showFidoOnline ? CPFS_DISPLAY_IN_SELECTED_TILE : CPFS_HIDDEN);
-	_pCredProvCredentialEvents->SetFieldState(
-		this, FID_FIDO_OFFLINE, showFidoOffline ? CPFS_DISPLAY_IN_SELECTED_TILE : CPFS_HIDDEN);
+		this, FID_FIDO_LINK, showFidoLink ? CPFS_DISPLAY_IN_SELECTED_TILE : CPFS_HIDDEN);
 	_pCredProvCredentialEvents->SetFieldState(
 		this, FID_RESET_LINK, showReset ? CPFS_DISPLAY_IN_SELECTED_TILE : CPFS_HIDDEN);
 
@@ -1089,17 +885,6 @@ HRESULT CCredential::SetMode(Mode mode)
 		this->GetStringValue(FID_USERNAME, &pwszUser);
 		if (pwszUser) SetOfflineInfo(Convert::ToString(std::wstring(pwszUser)));
 		CoTaskMemFree(pwszUser);
-	}
-
-	// Cancel Enrollment Link
-	const bool versionHigherThan312 =
-		_config->lastResponseWithChallenge && _config->lastResponseWithChallenge->IsVersionHigherOrEqual(3, 12);
-	if ((_enrollmentInProgress || _pollEnrollmentInProgress) && versionHigherThan312
-		&& _config->lastResponseWithChallenge->isEnrollCancellable)
-	{
-		_pCredProvCredentialEvents->SetFieldString(
-			this, FID_CANCEL_ENROLLMENT, EDUMFATranslate(TEXT_CANCEL_ENROLLMENT).c_str());
-		_pCredProvCredentialEvents->SetFieldState(this, FID_CANCEL_ENROLLMENT, CPFS_DISPLAY_IN_SELECTED_TILE);
 	}
 
 	// Unlock Workstation specific hiding of username input, username is already known
@@ -1117,16 +902,11 @@ HRESULT CCredential::FullReset()
 	HRESULT hr = S_OK;
 	// Reset the credential to the initial state, clearing all fields and resetting the mode.
 	StopPoll();
-	_config->lastResponse = {};
-	_config->lastTransactionId = "";
+	ResetAuthSession();
 	_config->pushAuthenticationSuccess = false;
 	_eduMFASuccess = false;
 	_lastStatus = S_OK;
-	_enrollmentInProgress = false;
-	_pollEnrollmentInProgress = false;
 
-	_config->usePasskey = false;
-	_passkeyChallenge = std::nullopt;
 	// Do not reset the username/domain in CPUS_UNLOCK_WORKSTATION, because it is "locked in".
 	if (_config->provider.cpu != CPUS_UNLOCK_WORKSTATION)
 	{
@@ -1203,51 +983,30 @@ HRESULT CCredential::SetDomainHint(std::wstring domain)
 	return S_OK;
 }
 
-// Returns the number of items to be included in the combobox (pcItems), as well as the
-// currently selected item (pdwSelectedItem).
+// There are no combobox fields
 HRESULT CCredential::GetComboBoxValueCount(
 	__in DWORD dwFieldID,
 	__out DWORD* pcItems,
 	__out_range(<, *pcItems) DWORD* pdwSelectedItem)
 {
-	EDUMFADebug(__FUNCTION__);
-
-	if (dwFieldID == FID_USER_SELECT)
-	{
-		*pcItems = static_cast<DWORD>(_currentSignResponse.assertions.size());
-		*pdwSelectedItem = _selectedAssertionIndex;
-		return S_OK;
-	}
-	else
-	{
-		return E_INVALIDARG;
-	}
-}
-
-// Called iteratively to fill the combobox with the string (ppwszItem) at index dwItem.
-HRESULT CCredential::GetComboBoxValueAt(__in DWORD dwFieldID, __in DWORD dwItem, __deref_out PWSTR* ppwszItem)
-{
-	EDUMFADebug(__FUNCTION__);
-	if (dwFieldID == FID_USER_SELECT && dwItem < _currentSignResponse.assertions.size())
-	{
-		std::string label = _currentSignResponse.assertions[dwItem].displayName;
-		if (label.empty()) label = _currentSignResponse.assertions[dwItem].username;
-		if (label.empty()) label = "Unknown User";
-
-		return SHStrDupW(Convert::ToWString(label).c_str(), ppwszItem);
-	}
+	UNREFERENCED_PARAMETER(dwFieldID);
+	UNREFERENCED_PARAMETER(pcItems);
+	UNREFERENCED_PARAMETER(pdwSelectedItem);
 	return E_INVALIDARG;
 }
 
-// Called when the user changes the selected item in the combobox.
+HRESULT CCredential::GetComboBoxValueAt(__in DWORD dwFieldID, __in DWORD dwItem, __deref_out PWSTR* ppwszItem)
+{
+	UNREFERENCED_PARAMETER(dwFieldID);
+	UNREFERENCED_PARAMETER(dwItem);
+	UNREFERENCED_PARAMETER(ppwszItem);
+	return E_INVALIDARG;
+}
+
 HRESULT CCredential::SetComboBoxSelectedValue(__in DWORD dwFieldID, __in DWORD dwSelectedItem)
 {
-	EDUMFADebug("SetComboBoxSelectedValue, selected item: " + to_string(dwSelectedItem));
-	if (dwFieldID == FID_USER_SELECT)
-	{
-		_selectedAssertionIndex = dwSelectedItem;
-		return S_OK;
-	}
+	UNREFERENCED_PARAMETER(dwFieldID);
+	UNREFERENCED_PARAMETER(dwSelectedItem);
 	return E_INVALIDARG;
 }
 
@@ -1258,7 +1017,6 @@ HRESULT CCredential::GetCheckboxValue(__in DWORD dwFieldID, __out BOOL* pbChecke
 	UNREFERENCED_PARAMETER(ppwszLabel);
 	UNREFERENCED_PARAMETER(pbChecked);
 	UNREFERENCED_PARAMETER(dwFieldID);
-	//SHStrDupW(L"Use Offline FIDO2", ppwszLabel);
 
 	return S_OK;
 }
@@ -1282,82 +1040,18 @@ try
 		_util.Clear(
 			_rgFieldStrings, _rgCredProvFieldDescriptors, this, _pCredProvCredentialEvents.Get(), CLEAR_FIELDS_CRYPT);
 	}
-	else if (dwFieldID == FID_FIDO_ONLINE || dwFieldID == FID_FIDO_OFFLINE)
+	else if (dwFieldID == FID_FIDO_LINK)
 	{
-		// Switchting between FIDO and OTP modes in the eduMFA step
-		// Can also be passkey <-> username(/password) if it is the first step
-		_config->useOfflineFIDO = dwFieldID == FID_FIDO_OFFLINE;
-		string uv;
-		bool offline = false;
-
-		// Passkey
-		if (_config->IsFirstStep() && !_config->useOfflineFIDO)
+		// Switching between FIDO and OTP in the eduMFA step
+		if (IsSecKeyMode(_config->mode))
 		{
-			EDUMFADebug("CommandLinkClicked: Passkey Online");
-			if (!AttemptStartPasskey())
-			{
-				return S_OK; // Failed, do nothing (error already logged)
-			}
-			// Trigger immediate execution via reenumeration -> autologon -> connect()
-			if (_config->IsModeOneOf(Mode::SEC_KEY_NO_DEVICE, Mode::SEC_KEY_NO_PIN))
-			{
-				_config->doAutoLogon = true;
-				_config->provider.pCredentialProviderEvents->CredentialsChanged(_config->provider.upAdviseContext);
-			}
-			return S_OK;
-		}
-		// FIDO Offline
-		else if (_config->IsFirstStep() && _config->useOfflineFIDO)
-		{
-			uv = _config->webAuthnOfflineNoPIN ? "discouraged" : "required";
-			offline = true;
-			EDUMFADebug("CommandLinkClicked: FIDO Offline with uv=" + uv);
-		}
-		// FIDO to OTP or Username/Password
-		else if (_config->mode > Mode::SEC_KEY_ANY)
-		{
-			if (!_config->usePasskey)
-			{
-				EDUMFADebug("Switching to OTP mode");
-				SetMode(Mode::EDUMFA);
-				return S_OK;
-			}
-			else
-			{
-				EDUMFADebug("Switching to username/password mode");
-				SetMode(_config->GetFirstStepMode());
-				_config->usePasskey = false;
-				_passkeyChallenge = std::nullopt;
-				return S_OK;
-			}
+			EDUMFADebug("Switching to OTP mode");
+			SetMode(Mode::EDUMFA);
 		}
 		else
 		{
-			_modeSwitched = true;
 			EDUMFADebug("Switching to security key mode");
-		}
-
-		const auto mode = SelectFIDOMode(uv, offline);
-		SetMode(mode);
-		if (mode == Mode::SEC_KEY_NO_DEVICE || mode == Mode::SEC_KEY_NO_PIN)
-		{
-			_config->doAutoLogon = true;
-			_config->provider.pCredentialProviderEvents->CredentialsChanged(_config->provider.upAdviseContext);
-		}
-	}
-	else if (dwFieldID == FID_CANCEL_ENROLLMENT)
-	{
-		EDUMFADebug("Cancel enrollment link clicked");
-		if (!_config->lastTransactionId.empty())
-		{
-			if (_eduMFA.CancelEnrollmentViaMultichallenge(_config->lastTransactionId))
-			{
-				_enrollmentInProgress = false;
-				_pollEnrollmentInProgress = false;
-				_eduMFASuccess = true;
-				_config->doAutoLogon = true;
-				_config->provider.pCredentialProviderEvents->CredentialsChanged(_config->provider.upAdviseContext);
-			}
+			EnterFIDOMode();
 		}
 	}
 	else
@@ -1447,64 +1141,15 @@ HRESULT CCredential::GetSerializationInternal(
 	*/
 	*pcpgsr = CPGSR_RETURN_NO_CREDENTIAL_FINISHED;
 
-	// Staying in SET_PIN mode until successful
-	if (_config->mode == Mode::SEC_KEY_SET_PIN && !_eduMFASuccess)
-	{
-		// Display error if one occurred during connect
-		if (_lastStatus == FIDO_PINS_DO_NOT_MATCH)
-		{
-			ShowErrorMessage(EDUMFATranslate(TEXT_PINS_DO_NOT_MATCH).c_str());
-			// Reset status so the error doesn't persist if we refresh for other reasons
-			_lastStatus = S_OK;
-			_util.Clear(
-				_rgFieldStrings, _rgCredProvFieldDescriptors, this, _pCredProvCredentialEvents.Get(),
-				CLEAR_FIELDS_CRYPT);
-		}
-
-		// Stay in this mode and return
-		EDUMFADebug("Maintaining SEC_KEY_SET_PIN mode waiting for input.");
-		*pcpgsr = CPGSR_NO_CREDENTIAL_NOT_FINISHED;
-		return S_OK;
-	}
-
-	// Staying in USER_SELECT mode until successful
-	if (_config->mode == Mode::SEC_KEY_SELECT_USER && !_eduMFASuccess)
-	{
-		if (_lastStatus != S_OK)
-		{
-			ShowErrorMessage(EDUMFATranslate(TEXT_AUTHENTICATION_FAILED), _lastStatus);
-			_lastStatus = S_OK; // Reset so the error clears on the next attempt
-		}
-		EDUMFADebug("Maintaining SEC_KEY_SELECT_USER mode waiting for selection.");
-		*pcpgsr = CPGSR_NO_CREDENTIAL_NOT_FINISHED;
-		// Prevent fields from being cleared so the UI stays stable
-		_config->clearFields = false;
-		return S_OK;
-	}
-
 	// Password change evaluation
 	if (_config->credential.passwordMustChange)
 	{
 		if (_config->credential.newPassword1 == _config->credential.newPassword2)
 		{
-			// Determine the correct "Domain" to send to the LSA.
-			// 1. If it's a real Domain User, use the domain name.
-			// 2. If it's a Local User (WORKGROUP, ".", or ComputerName), we MUST use the ComputerName.
-			//    Passing "WORKGROUP" causes error 0xc0020008 (Network address invalid).
-			std::wstring targetDomain = _config->credential.domain;
-			std::wstring computerName = _util.ComputerName();
-
-			const bool isLocal = (targetDomain == computerName || targetDomain == L"WORKGROUP" || targetDomain == L".");
-
-			if (isLocal)
-			{
-				EDUMFADebug("Local account detected. Forcing domain to ComputerName for password change.");
-				targetDomain = computerName;
-			}
-
+			// Local accounts already have the computer name as domain
 			hr = _util.KerberosChangePassword(
 				pcpgsr, pcpcs, _config->credential.username, _config->credential.password,
-				_config->credential.newPassword1, targetDomain);
+				_config->credential.newPassword1, _config->credential.domain);
 		}
 		else
 		{
@@ -1532,83 +1177,30 @@ HRESULT CCredential::GetSerializationInternal(
 			// eduMFA says so with the preferred_client_mode, or the local setting is set and there is a sign request,
 			// or when continuing fido (e.g. from NO_DEVICE to PIN)
 			bool continueWithFIDO = false;
-			if (lastResponse)
+			if (lastResponse && _config->lastSignRequest)
 			{
-				continueWithFIDO = lastResponse->preferredMode == "webauthn"
-								   || (_config->webAuthnPreferred && (lastResponse->GetFIDOSignRequest()))
-								   || (_config->mode > Mode::SEC_KEY_ANY);
-			}
-
-			const bool hasOnlineRequest = lastResponse && lastResponse->GetFIDOSignRequest().has_value();
-
-			// Alternatively, if webAuthnOfflineSecondStep is enabled, the user has offline FIDO data and the offlinePreferFIDO is set,
-			// continue with a FIDO mode aswell.
-			if (_config->webAuthnOfflinePreferred && _config->webAuthnOfflineSecondStep
-				&& _eduMFA.OfflineFIDODataExistsFor(_config->credential.username) && !hasOnlineRequest)
-			{
-				continueWithFIDO = true;
-				_config->useOfflineFIDO = true; // Simulate the link click
+				continueWithFIDO = lastResponse->preferredMode == "webauthn" || _config->webAuthnPreferred
+								   || IsSecKeyMode(_config->mode);
 			}
 
 			EDUMFADebug("Continue with FIDO: " + to_string(continueWithFIDO));
 			// If the user cancelled the operation, do not continue with FIDO
-			if (_fidoDeviceSearchCancelled || _lastStatus == FIDO_ERR_OPERATION_DENIED)
+			if (_lastStatus == FIDO_ERR_OPERATION_DENIED)
 			{
 				continueWithFIDO = false;
-				_fidoDeviceSearchCancelled = false;
 			}
-			// Passkey Registration
-			if (lastResponse && lastResponse->passkeyRegistration && _lastStatus == S_OK)
+			// Enter the eduMFA step, or repeat it for another challenge
+			const bool fromFirstStep = _config->IsModeOneOf(Mode::USERNAME, Mode::USERNAMEPASSWORD, Mode::PASSWORD);
+			if (_lastStatus == S_OK && (fromFirstStep || (lastResponse && !lastResponse->challenges.empty())))
 			{
-				// Go to Connect directly for the first time
-				if (!_passkeyRegistrationFailed
-					&& !_config->IsModeOneOf(Mode::SEC_KEY_REG, Mode::SEC_KEY_REG_PIN, Mode::SEC_KEY_SET_PIN))
-				{
-					SetMode(Mode::SEC_KEY_REG);
-					_config->doAutoLogon = true;
-					_config->provider.pCredentialProviderEvents->CredentialsChanged(_config->provider.upAdviseContext);
-					*pcpgsr = CPGSR_NO_CREDENTIAL_NOT_FINISHED;
-				}
-				else if (_config->IsModeOneOf(Mode::SEC_KEY_REG, Mode::SEC_KEY_REG_PIN, Mode::SEC_KEY_SET_PIN))
-				{
-					// continue in this mode
-					EDUMFADebug("Continuing in mode: " + _config->ModeString());
-					*pcpgsr = CPGSR_NO_CREDENTIAL_NOT_FINISHED;
-				}
-			}
-			// Regular second step, asking for second factor. Can also be that the mode was switched (FIDO <-> OTP)
-			else if (
-				_config->IsModeOneOf(Mode::USERNAME, Mode::USERNAMEPASSWORD, Mode::PASSWORD)
-				&& (_lastStatus == S_OK || _modeSwitched))
-			{
-				EDUMFADebug("Moving to eduMFA step");
-				_modeSwitched = false;
-				_config->clearFields = false;
-				SetMode(continueWithFIDO ? SelectFIDOMode() : Mode::EDUMFA);
+				EDUMFADebug(
+					fromFirstStep ? "Moving to eduMFA step" : "Another challenge was triggered, repeating eduMFA step");
+				if (fromFirstStep) _config->clearFields = false;
 				*pcpgsr = CPGSR_NO_CREDENTIAL_NOT_FINISHED;
-				// For Mode::SEC_KEY_NO_DEVICE, Mode::SEC_KEY_NO_PIN or RDP (windows hello, also no PIN) we need to get to connect
-				// instantly to trigger the security key or windows hello on the source machine in case of RDP.
-				if (continueWithFIDO
-					&& (_config->IsModeOneOf(Mode::SEC_KEY_NO_DEVICE, Mode::SEC_KEY_NO_PIN)
-						|| _config->isRemoteSession))
-				{
-					_config->doAutoLogon = true;
-					_config->provider.pCredentialProviderEvents->CredentialsChanged(_config->provider.upAdviseContext);
-				}
-			}
-			// Another challenge was triggered: repeat the eduMFA step
-			else if (lastResponse && !lastResponse->challenges.empty() && _lastStatus == S_OK)
-			{
-				EDUMFADebug("Another challenge was triggered, repeating eduMFA step");
-				SetMode(continueWithFIDO ? SelectFIDOMode() : Mode::EDUMFA);
-				*pcpgsr = CPGSR_NO_CREDENTIAL_NOT_FINISHED;
-				if (continueWithFIDO
-					&& (_config->IsModeOneOf(Mode::SEC_KEY_NO_DEVICE, Mode::SEC_KEY_NO_PIN)
-						|| _config->isRemoteSession))
-				{
-					_config->doAutoLogon = true;
-					_config->provider.pCredentialProviderEvents->CredentialsChanged(_config->provider.upAdviseContext);
-				}
+				if (continueWithFIDO)
+					EnterFIDOMode();
+				else
+					SetMode(Mode::EDUMFA);
 			}
 			// Show an error message if authentication failed or there is an error
 			else if (
@@ -1644,7 +1236,7 @@ HRESULT CCredential::GetSerializationInternal(
 					case FIDO_ERR_PIN_AUTH_BLOCKED: {
 						errorMessage = EDUMFATranslate(TEXT_FIDO_ERR_PIN_BLOCKED);
 						// If UV is discouraged, we must reset to avoid infinite loop
-						const auto signRequest = lastResponse ? lastResponse->GetFIDOSignRequest() : std::nullopt;
+						const auto& signRequest = _config->lastSignRequest;
 						if (signRequest && signRequest->userVerification == "discouraged")
 						{
 							resetToFirstStep = true;
@@ -1696,8 +1288,8 @@ HRESULT CCredential::GetSerializationInternal(
 				ResetMode(resetToFirstStep);
 				*pcpgsr = CPGSR_NO_CREDENTIAL_NOT_FINISHED;
 			}
-			// If we are in a PIN entry mode (Standard or Registration), stay there and wait for input.
-			else if (_config->IsModeOneOf(Mode::SEC_KEY_PIN, Mode::SEC_KEY_REG_PIN))
+			// If we are in PIN entry mode, stay there and wait for input.
+			else if (_config->mode == Mode::SEC_KEY_PIN)
 			{
 				EDUMFADebug("Maintaining FIDO PIN mode waiting for input.");
 				*pcpgsr = CPGSR_NO_CREDENTIAL_NOT_FINISHED;
@@ -1715,12 +1307,8 @@ HRESULT CCredential::GetSerializationInternal(
 		else if ((_eduMFASuccess || _config->pushAuthenticationSuccess) && _config->credential.password.empty())
 		{
 			EDUMFADebug("eduMFA step completed, moving to Password step");
-			if (_enrollmentInProgress || _pollEnrollmentInProgress)
-			{
-				_enrollmentInProgress = false;
-				_pollEnrollmentInProgress = false;
-				SetDefaultBitmap();
-			}
+			// An enrollment challenge may have replaced the logo
+			SetDefaultBitmap();
 			SetMode(Mode::PASSWORD);
 			*pcpgsr = CPGSR_NO_CREDENTIAL_NOT_FINISHED;
 		}
@@ -1826,7 +1414,6 @@ void CCredential::PushAuthenticationCallback(const EduMFAResponse& response)
 		_config->bypassEduMFA = true;
 		_config->provider.pCredentialProviderEvents->CredentialsChanged(_config->provider.upAdviseContext);
 	}
-	_pollEnrollmentInProgress = false;
 }
 
 bool CCredential::CheckExcludedAccount()
@@ -1955,7 +1542,7 @@ bool CCredential::IsRpIdAllowed(const std::string& rpId)
 	return false;
 }
 
-std::optional<FIDODevice> CCredential::GetPreferredFIDODevice()
+std::optional<FIDODevice> CCredential::GetPreferredFIDODevice(bool log)
 {
 	// Check if Windows Hello should be used:
 	// We are in CredUI (UAC) mode AND the admin has not disabled the use of native Windows Hello
@@ -1978,8 +1565,7 @@ std::optional<FIDODevice> CCredential::GetPreferredFIDODevice()
 	// If we are remote but Hello failed above, we check everything just in case.
 	const bool filterWindowsHello = !_config->isRemoteSession;
 
-	// Pass 'false' for logging to avoid spamming the log file during polling loops
-	auto devices = FIDODevice::GetDevices(filterWindowsHello, false);
+	auto devices = FIDODevice::GetDevices(filterWindowsHello, log);
 
 	if (!devices.empty())
 	{
@@ -1992,73 +1578,49 @@ std::optional<FIDODevice> CCredential::GetPreferredFIDODevice()
 
 HRESULT CCredential::FIDOAuthentication(IQueryContinueWithStatus* pqcws)
 {
-	EDUMFADebug(
-		"FIDO2 Authentication " + std::string(_config->useOfflineFIDO ? "offline" : "online") + ", with mode "
-		+ _config->ModeString());
-	wstring username = _config->credential.username;
-	wstring domain = _config->credential.domain;
+	EDUMFADebug("FIDO2 Authentication with mode " + _config->ModeString());
 
-	std::optional<FIDOSignRequest> signRequest;
-	if (_config->useOfflineFIDO)
+	const auto& signRequest = _config->lastSignRequest;
+	if (!signRequest)
 	{
-		EDUMFADebug("Getting FIDO2SignRequest from offline data");
-		signRequest = _eduMFA.GetOfflineFIDOSignRequest();
+		EDUMFADebug("No FIDO2SignRequest available");
+		_lastStatus = E_FAIL;
+		SetMode(Mode::EDUMFA);
+		return E_FAIL;
 	}
-	else if (_config->usePasskey)
+
+	// Every failure sets _lastStatus, or GetSerialization enters the FIDO step again
+	if (!IsRpIdAllowed(signRequest->rpId))
 	{
-		EDUMFADebug("Getting FIDO2SignRequest from passkey challenge");
-		signRequest = _passkeyChallenge;
+		_lastStatus = E_FAIL;
+		SetMode(Mode::EDUMFA);
+		return E_FAIL;
+	}
+
+	std::optional<FIDODevice> deviceOpt;
+	if (_config->mode == Mode::SEC_KEY_NO_DEVICE)
+	{
+		deviceOpt = WaitForFIDODevice(pqcws);
+		if (deviceOpt && SelectFIDOMode(deviceOpt) == Mode::SEC_KEY_PIN)
+		{
+			SetMode(Mode::SEC_KEY_PIN);
+		}
 	}
 	else
 	{
-		EDUMFADebug("Getting FIDO2SignRequest from last response");
-		signRequest = _config->lastResponseWithChallenge ? _config->lastResponseWithChallenge->GetFIDOSignRequest()
-														 : std::nullopt;
+		deviceOpt = GetPreferredFIDODevice();
 	}
-
-	if (!signRequest)
-	{
-		EDUMFADebug("No FIDO2SignRequest available or no offline data found for user " + Convert::ToString(username));
-		SetMode(Mode::EDUMFA);
-		return E_FAIL;
-	}
-
-	// RP ID check
-	if (!IsRpIdAllowed(signRequest->rpId))
-	{
-		SetMode(Mode::EDUMFA);
-		return E_FAIL;
-	}
-
-	// Device search
-	if (_config->mode == Mode::SEC_KEY_NO_DEVICE)
-	{
-		auto dev = WaitForFIDODevice(pqcws);
-		if (!dev && _fidoDeviceSearchCancelled)
-		{
-			EDUMFADebug("FIDO2 device search cancelled by user");
-			_lastStatus = FIDO_ERR_OPERATION_DENIED;
-			_config->usePasskey = false;
-			return E_FAIL;
-		}
-		const auto mode = SelectFIDOMode();
-		if (mode != Mode::SEC_KEY_NO_PIN)
-		{
-			// Reset to get PIN input
-			SetMode(mode);
-			_modeSwitched = true;
-		}
-	}
-
-	auto deviceOpt = GetPreferredFIDODevice();
 
 	if (!deviceOpt.has_value())
 	{
 		EDUMFAError("No FIDO2 device available during authentication step.");
+		// The device search timed out or was cancelled
+		_lastStatus = FIDO_ERR_OPERATION_DENIED;
 		return E_FAIL;
 	}
 
 	FIDODevice device = deviceOpt.value();
+	device.libfidoDebug = _config->libfidoDebug;
 	EDUMFADebug("FIDOAuthentication: Using device: " + device.GetPath());
 
 	// Check if a PIN is required and present
@@ -2069,16 +1631,7 @@ HRESULT CCredential::FIDOAuthentication(IQueryContinueWithStatus* pqcws)
 		return E_FAIL;
 	}
 
-	std::wstring text;
-	if (device.IsWinHello())
-	{
-		text = EDUMFATranslate(TEXT_GUIDE_USE_WINDOWS_HELLO);
-	}
-	else
-	{
-		text = EDUMFATranslate(TEXT_TOUCH_SEC_KEY);
-	}
-
+	const std::wstring text = EDUMFATranslate(device.IsWinHello() ? TEXT_GUIDE_USE_WINDOWS_HELLO : TEXT_TOUCH_SEC_KEY);
 	if (_config->provider.cpu == CPUS_CREDUI && _pCredProvCredentialEvents)
 	{
 		_pCredProvCredentialEvents->SetFieldString(this, FID_LARGE_TEXT, text.c_str());
@@ -2091,353 +1644,35 @@ HRESULT CCredential::FIDOAuthentication(IQueryContinueWithStatus* pqcws)
 		pqcws->SetStatusMessage(text.c_str());
 	}
 
+	const string origin = Convert::ToString(Utilities::ComputerName());
 	FIDOSignResponse signResponse;
-	string origin = Convert::ToString(Utilities::ComputerName());
-
-	// Offline FIDO
-	if (_config->useOfflineFIDO && _config->mode > Mode::SEC_KEY_ANY)
+	const auto isCancelled = [pqcws] { return pqcws->QueryContinue() != S_OK; };
+	HRESULT hr = device.Sign(*signRequest, origin, pin, signResponse, isCancelled);
+	if (hr != FIDO_OK)
 	{
-		EDUMFADebug("Trying offline FIDO2...");
-		auto offlineData = _eduMFA.offlineHandler.GetAllFIDOData();
-
-		string serialUsed;
-		HRESULT hr = device.SignAndVerifyAssertion(offlineData, origin, pin, serialUsed);
-
-		if (hr != FIDO_OK)
-		{
-			EDUMFADebug("Offline FIDO failed (Error " + to_string(hr) + "). Checking for Online fallback...");
-			const bool hasOnlineChallenge =
-				(_config->lastResponseWithChallenge && _config->lastResponseWithChallenge->GetFIDOSignRequest())
-				|| _passkeyChallenge.has_value();
-
-			if (hasOnlineChallenge)
-			{
-				EDUMFADebug("Online challenge exists. Switching to Online Mode.");
-				_config->useOfflineFIDO = false;
-			}
-			else
-			{
-				if (hr == FIDO_ERR_TX) hr = FIDO_DEVICE_ERR_TX;
-				_lastStatus = hr;
-				SetMode(Mode::EDUMFA);
-				return hr;
-			}
-		}
-		else // Success
-		{
-			auto new_username = _eduMFA.offlineHandler.GetUsernameForSerial(serialUsed);
-			if (!new_username)
-			{
-				EDUMFAError("No username found for serial " + serialUsed);
-				_lastStatus = E_FAIL;
-				SetMode(Mode::EDUMFA);
-				return E_FAIL;
-			}
-			username = Convert::ToWString(new_username.value());
-			_config->credential.username = username;
-
-			EDUMFADebug(L"FIDO2 offline successful, using username: " + _config->credential.username);
-			_eduMFASuccess = true;
-			pqcws->SetStatusMessage(EDUMFATranslate(TEXT_FIDO_CHECKING_OFFLINE_STATUS).c_str());
-			_eduMFA.OfflineRefillFIDO(username, serialUsed);
-			_config->useOfflineFIDO = false;
-			return S_OK;
-		}
-	}
-
-	// Passkey & WebAuthn
-	HRESULT hr = FIDO_ERR_INTERNAL;
-	bool processingOnline = false;
-
-	if (_config->usePasskey && _config->mode > Mode::SEC_KEY_ANY)
-	{
-		if (!_passkeyChallenge)
-		{
-			return E_FAIL;
-		}
-		hr = device.Sign(_passkeyChallenge.value(), origin, pin, signResponse);
-		processingOnline = true;
-	}
-	else if (const auto signRequest = _config->lastResponseWithChallenge
-										  ? _config->lastResponseWithChallenge->GetFIDOSignRequest()
-										  : std::nullopt;
-			 signRequest && !_eduMFASuccess)
-	{
-		EDUMFADebug("Trying online WebAuthn...");
-		hr = device.Sign(*signRequest, origin, pin, signResponse);
-		processingOnline = true;
-	}
-
-	if (processingOnline)
-	{
-		if (hr != S_OK)
-		{
-			EDUMFAError("Signing failed with error: " + to_string(hr));
-			if (hr == FIDO_ERR_TX) hr = FIDO_DEVICE_ERR_TX;
-			_lastStatus = hr;
-			if (hr != FIDO_ERR_NO_CREDENTIALS) SetMode(Mode::EDUMFA);
-			return E_FAIL;
-		}
-
-		if (signResponse.assertions.empty())
-		{
-			EDUMFAError("Assertion success but list is empty!");
-			_lastStatus = FIDO_ERR_NO_CREDENTIALS;
-			return E_FAIL;
-		}
-
-		// Get the usernames if there are multiple assertions
-		if (signResponse.assertions.size() > 1)
-		{
-			EDUMFADebug("Multiple credentials found: " + to_string(signResponse.assertions.size()));
-			bool missingNames = false;
-			for (const auto& a : signResponse.assertions)
-			{
-				if (a.username.empty())
-				{
-					missingNames = true;
-					break;
-				}
-			}
-
-			// If names are missing and we dont have a PIN yet, we MUST ask for it
-			// to resolve the "Unknown User" labels, even if the server said "discouraged".
-			if (missingNames && pin.empty())
-			{
-				EDUMFADebug("Metadata missing due to lack of PIN. Switching to SEC_KEY_PIN to resolve names.");
-
-				// Set mode to PIN so the UI asks for it
-				SetMode(Mode::SEC_KEY_PIN);
-
-				// Reset status so we don't show a generic error
-				_lastStatus = S_OK;
-
-				// Return failure to abort this connection attempt and display the PIN field
-				return E_FAIL;
-			}
-
-			// Sort alphabetically by Display Name / Username
-			std::sort(
-				signResponse.assertions.begin(), signResponse.assertions.end(),
-				[](const FIDOAssertionData& a, const FIDOAssertionData& b) {
-					// Compare Display Name if available, otherwise Username
-					// NOLINTBEGIN(clang-analyzer-cplusplus.Move): false positive from inside std::sort
-					std::string nameA = a.displayName.empty() ? a.username : a.displayName;
-					std::string nameB = b.displayName.empty() ? b.username : b.displayName;
-					// NOLINTEND(clang-analyzer-cplusplus.Move)
-
-					// Convert UTF-8 payload to UTF-16 wide strings for safe Unicode comparison
-					std::wstring wNameA = Convert::ToWString(nameA);
-					std::wstring wNameB = Convert::ToWString(nameB);
-
-					// Locale-aware, case-insensitive comparison
-					return CompareStringW(LOCALE_USER_DEFAULT, NORM_IGNORECASE, wNameA.c_str(), -1, wNameB.c_str(), -1)
-						   == CSTR_LESS_THAN;
-				});
-
-			_currentSignResponse = signResponse;
-			_selectedAssertionIndex = 0;
-
-			SetMode(Mode::SEC_KEY_SELECT_USER);
-
-			// Population of the combobox for username selection
-			// We must manually populate it because GetComboBoxValueCount won't be called by Windows
-			// since we arent triggering a credential re-enumeration (because that would lead to more logic needed).
-			if (_pCredProvCredentialEvents)
-			{
-				// Just append items, assuming this happens only once per authentication attempt, so the combobox is empty.
-				for (const auto& assertion : signResponse.assertions)
-				{
-					std::string label = assertion.displayName;
-					if (label.empty()) label = assertion.username;
-					if (label.empty()) label = "Unknown User";
-
-					// Add item to UI
-					_pCredProvCredentialEvents->AppendFieldComboBoxItem(
-						this, FID_USER_SELECT, Convert::ToWString(label).c_str());
-				}
-
-				// Select the first item
-				_pCredProvCredentialEvents->SetFieldComboBoxSelectedItem(this, FID_USER_SELECT, 0);
-			}
-
-			return E_FAIL;
-		}
-
-		// Single user: Proceed automatically
-		EduMFAResponse response;
-		// Use correct transaction ID based on mode
-		std::string transId =
-			_config->usePasskey && _passkeyChallenge ? _passkeyChallenge->transactionId : _config->lastTransactionId;
-
-		hr = _eduMFA.ValidateCheckFIDO(
-			username, domain, signResponse.assertions[0], signResponse.clientdata, origin, response, transId,
-			std::wstring());
-
-		if (SUCCEEDED(hr))
-		{
-			if (response.username)
-			{
-				EDUMFADebug("Authentication successful, using username " + response.username.value());
-				_config->credential.username = Convert::ToWString(response.username.value());
-			}
-			EvaluateResponse(response);
-			if (_config->usePasskey) _config->usePasskey = false;
-			return S_OK;
-		}
-		else
-		{
-			_lastStatus = hr;
-			SetMode(Mode::EDUMFA);
-			return E_FAIL;
-		}
-	}
-
-	return E_FAIL;
-}
-
-HRESULT CCredential::FIDORegistration(IQueryContinueWithStatus* pqcws)
-{
-	EDUMFADebug("FIDO2 registration with mode " + _config->ModeString());
-	HRESULT hr = S_OK;
-
-	if (!pqcws)
-	{
-		return E_POINTER;
-	}
-
-	if (!_config->lastResponseWithChallenge || !_config->lastResponseWithChallenge->passkeyRegistration)
-	{
-		EDUMFAError("No passkey registration available, cannot continue with registration");
+		EDUMFAError("Signing failed with error: " + to_string(hr));
+		if (hr == FIDO_ERR_TX) hr = FIDO_DEVICE_ERR_TX;
+		_lastStatus = hr;
+		// Stay in the security key step to try another PIN
+		if (hr != FIDO_ERR_NO_CREDENTIALS && hr != FIDO_ERR_PIN_INVALID) SetMode(Mode::EDUMFA);
 		return E_FAIL;
 	}
 
-	const auto& request = _config->lastResponseWithChallenge->passkeyRegistration.value();
-
-	// RP ID check
-	if (!IsRpIdAllowed(request.rpId))
+	// Leave the UPN empty if it should not be used
+	const wstring upn = _config->piconfig.sendUPN ? _config->credential.upn : L"";
+	EduMFAResponse response;
+	hr = _eduMFA.ValidateCheckFIDO(
+		_config->credential.username, _config->credential.domain, signResponse, origin, response,
+		_config->lastTransactionId, upn);
+	if (FAILED(hr))
 	{
+		_lastStatus = hr;
 		SetMode(Mode::EDUMFA);
 		return E_FAIL;
 	}
 
-	auto dev = WaitForFIDODevice(pqcws);
-	if (!dev && _fidoDeviceSearchCancelled)
-	{
-		EDUMFADebug("FIDO2 device search cancelled by user");
-		SetMode(Mode::EDUMFA);
-		return E_FAIL;
-	}
-	else if (!dev)
-	{
-		EDUMFADebug("No FIDO2 device found, cannot continue with registration");
-		SetMode(Mode::EDUMFA);
-		return E_FAIL; // TODO just log in anyway?
-	}
-
-	// Check if the device needs a PIN set
-	if (!dev->HasPin())
-	{
-		EDUMFADebug("Device detected but has no PIN set.");
-
-		// User has already entered the new PIN (We are in the SET_PIN mode)
-		if (_config->mode == Mode::SEC_KEY_SET_PIN)
-		{
-			std::wstring newPin1 = _config->provider.field_strings[FID_NEW_PIN_1];
-			std::wstring newPin2 = _config->provider.field_strings[FID_NEW_PIN_2];
-
-			if (newPin1.empty() || newPin1 != newPin2)
-			{
-				_lastStatus = FIDO_PINS_DO_NOT_MATCH;
-				return E_FAIL; // Stay in this mode to let user retry
-			}
-
-			try
-			{
-				pqcws->SetStatusMessage(EDUMFATranslate(TEXT_SETTING_PIN).c_str());
-
-				dev->SetPin(Convert::ToString(newPin1));
-
-				// Update the credential config so the Registration call below uses this new PIN immediately.
-				_config->credential.fido2PIN = newPin1;
-
-				EDUMFADebug("PIN set successfully. Proceeding to registration...");
-			}
-			catch (FIDOException ex)
-			{
-				EDUMFAError("Failed to set PIN: " + std::string(ex.what()));
-				ShowErrorMessage(Convert::ToWString(ex.what()));
-				return E_FAIL;
-			}
-		}
-		// The device has no PIN, switch mode
-		else
-		{
-			SetMode(Mode::SEC_KEY_SET_PIN);
-			// Return failure to stop the current Connect() attempt and wait for user input
-			return E_FAIL;
-		}
-	}
-	else
-	{
-		// If we are in SET_PIN mode but the device has a PIN,
-		// the user might have swapped keys or set it elsewhere. Revert to standard PIN entry.
-		if (_config->mode == Mode::SEC_KEY_SET_PIN)
-		{
-			SetMode(Mode::SEC_KEY_REG_PIN);
-			return E_FAIL;
-		}
-
-		// Now we know the device has a PIN, so we require the user to enter it.
-		if (!_config->isRemoteSession && _config->credential.fido2PIN.empty())
-		{
-			EDUMFADebug("Device has PIN. Requesting fido2 PIN for registration.");
-			SetMode(Mode::SEC_KEY_REG_PIN);
-			return E_FAIL;
-		}
-	}
-
-	pqcws->SetStatusMessage(EDUMFATranslate(TEXT_PASSKEY_REGISTER_TOUCH).c_str());
-
-	std::optional<FIDORegistrationResponse> response = std::nullopt;
-	try
-	{
-		response = dev->Register(request, Convert::ToString(_config->credential.fido2PIN));
-	}
-	catch (FIDOException ex)
-	{
-		EDUMFAError("FIDO2 registration failed: " + std::string(ex.what()));
-		_lastStatus = ex.getErrorCode();
-		// On a wrong PIN the user just tries again. On a blocked PIN we can not provide for all
-		// problems, so GetSerialization shows an info and the user stays in this mode.
-		if (ex.getErrorCode() != FIDO_ERR_PIN_INVALID && ex.getErrorCode() != FIDO_ERR_PIN_AUTH_BLOCKED)
-		{
-			SetMode(Mode::EDUMFA);
-			_passkeyRegistrationFailed = true;
-		}
-
-		hr = E_FAIL;
-	}
-
-	if (response)
-	{
-		EduMFAResponse piresponse;
-		hr = _eduMFA.ValidateCheckCompletePasskeyRegistration(
-			request.transactionId, request.serial, _config->credential.username, _config->credential.domain,
-			response.value(), request.rpId, piresponse);
-
-		if (SUCCEEDED(hr) && piresponse.isAuthenticationSuccessful())
-		{
-			EDUMFADebug("passkey enrollment complete!");
-			hr = EvaluateResponse(piresponse);
-		}
-		else
-		{
-			hr = E_FAIL;
-		}
-	}
-
-	return hr;
+	EvaluateResponse(response);
+	return S_OK;
 }
 
 std::wstring CCredential::ResolveUpnToNetBios(const std::wstring& upn)
@@ -2502,54 +1737,29 @@ HRESULT CCredential::EvaluateResponse(EduMFAResponse& response)
 	if (!response.transactionId.empty())
 	{
 		_config->lastTransactionId = response.transactionId;
-		_enrollmentInProgress = false;
 	}
 
-	// Check if we have standard challenges OR a passkey registration request
-	if (!response.challenges.empty() || response.passkeyRegistration.has_value())
+	if (!response.challenges.empty())
 	{
-		// Save the response so Connect() can find it later for FIDO Registration
-		_config->lastResponseWithChallenge = response;
+		// lastResponse can be overwritten by an error response
+		_config->lastSignRequest = response.webAuthnSignRequest;
 
-		// Only process images/challenge flags if we actually have standard challenges
-		if (!response.challenges.empty())
+		// Only one image can be displayed, take the first challenge
+		auto& challenge = response.challenges.at(0);
+		if (challenge.image.size() > IMAGE_BASE64_PREFIX.length()
+			&& challenge.image.compare(0, IMAGE_BASE64_PREFIX.length(), IMAGE_BASE64_PREFIX) == 0)
 		{
-			// Only one image can be displayed so take the first challenge
-			// In the main use-case, token enrollment, there will only be a single challenge
-			// because the enrollment is only happening after the authentication is completed
-			auto& challenge = response.challenges.at(0);
-
-			// enroll_via_multichallenge setup, implicitly means there is only one challenge
-			if (challenge.image.size() > IMAGE_BASE64_PREFIX.length()
-				&& challenge.image.compare(0, IMAGE_BASE64_PREFIX.length(), IMAGE_BASE64_PREFIX) == 0)
+			// Remove the leading "data:image/png;base64,"
+			auto base64image = challenge.image.substr(IMAGE_BASE64_PREFIX.length());
+			auto hBitmap = CreateBitmapFromBase64PNG(Convert::ToWString(base64image));
+			if (hBitmap != nullptr && _pCredProvCredentialEvents)
 			{
-				// Remove the leading "data:image/png;base64,"
-				auto base64image = challenge.image.substr(IMAGE_BASE64_PREFIX.length());
-				auto hBitmap = CreateBitmapFromBase64PNG(Convert::ToWString(base64image));
-				if (hBitmap != nullptr && _pCredProvCredentialEvents)
-				{
-					// TODO add mode enrollment?
-					_pCredProvCredentialEvents->SetFieldBitmap(this, FID_LOGO, hBitmap);
-				}
-				else
-				{
-					EDUMFADebug("Conversion to bitmap failed, image will not be displayed.");
-				}
-			}
-
-			if (challenge.type == "push" || challenge.type == "smartphone")
-			{
-				_pollEnrollmentInProgress = true;
+				_pCredProvCredentialEvents->SetFieldBitmap(this, FID_LOGO, hBitmap);
 			}
 			else
 			{
-				_enrollmentInProgress = true;
+				EDUMFADebug("Conversion to bitmap failed, image will not be displayed.");
 			}
-		}
-		// If it is a registration, mark enrollment as in progress so UI doesn't reset unexpectedly
-		else if (response.passkeyRegistration.has_value())
-		{
-			_enrollmentInProgress = true;
 		}
 	}
 	else
@@ -2587,11 +1797,12 @@ std::optional<FIDODevice> CCredential::WaitForFIDODevice(IQueryContinueWithStatu
 		if (pqcws->QueryContinue() != S_OK)
 		{
 			EDUMFADebug("User cancelled device search");
-			_fidoDeviceSearchCancelled = true;
+			_lastStatus = FIDO_ERR_OPERATION_DENIED;
 			return std::nullopt;
 		}
 
-		auto dev = GetPreferredFIDODevice();
+		// Polling, only the lookup before the wait logs
+		auto dev = GetPreferredFIDODevice(false);
 		if (dev.has_value())
 		{
 			EDUMFADebug("WaitForFIDODevice: Found " + dev->GetProduct());
@@ -2649,42 +1860,6 @@ try
 	// Default message
 	pqcws->SetStatusMessage(EDUMFATranslate(TEXT_CONNECTING).c_str());
 
-	// Handle User Selection Submission
-	if (_config->mode == Mode::SEC_KEY_SELECT_USER)
-	{
-		if (_selectedAssertionIndex < _currentSignResponse.assertions.size())
-		{
-			auto& assertion = _currentSignResponse.assertions[_selectedAssertionIndex];
-
-			std::string transactionId = _config->lastTransactionId;
-			if (_config->usePasskey && _passkeyChallenge.has_value())
-			{
-				transactionId = _passkeyChallenge->transactionId;
-			}
-
-			// Use the clientData from the container and the assertion data from the specific item
-			EduMFAResponse response;
-			HRESULT hr = _eduMFA.ValidateCheckFIDO(
-				Convert::ToWString(assertion.username), _config->credential.domain, assertion,
-				_currentSignResponse.clientdata, Convert::ToString(Utilities::ComputerName()), response, transactionId,
-				std::wstring());
-
-			if (SUCCEEDED(hr))
-			{
-				if (response.username) _config->credential.username = Convert::ToWString(response.username.value());
-				EvaluateResponse(response);
-				_eduMFASuccess = true;
-			}
-			else
-			{
-				_eduMFASuccess = false;
-				_lastStatus = hr;
-				return hr;
-			}
-		}
-		return S_OK;
-	}
-
 	if (_config->mode == Mode::PASSWORD && _config->provider.cpu != CPUS_UNLOCK_WORKSTATION)
 	{
 		EDUMFADebug("Mode is PASSWORD in Logon/CredUI, skipping Connect");
@@ -2741,66 +1916,12 @@ try
 		isSendRequest = true;
 	}
 
-	// PRE-FLIGHT REFILL
-	// Validate offline credentials against the server before usage. Only of the current user or all if configured.
-	// Run this if we are about to use FIDO, OR if the configuration forces a global check
-	const bool isFidoMode = _config->useOfflineFIDO || _config->mode > Mode::SEC_KEY_ANY;
-	const bool shouldCheck = (isSendRequest && !username.empty() && isFidoMode);
-
-	if (shouldCheck)
-	{
-		std::vector<OfflineData> tokensToCheck;
-
-		if (_config->checkAllOfflineCredentials)
-		{
-			EDUMFADebug("Configured to check ALL offline credentials (global hygiene).");
-			// Get EVERY token on the machine (including expired ones)
-			tokensToCheck = _eduMFA.offlineHandler.GetAllFIDOData(true);
-		}
-		else
-		{
-			EDUMFADebug("Checking offline credentials for current user only.");
-			std::string szUser = Convert::ToString(username);
-			// Get only THIS user's tokens (including expired ones)
-			tokensToCheck = _eduMFA.offlineHandler.GetFIDODataFor(szUser, true);
-		}
-
-		if (!tokensToCheck.empty())
-		{
-			if (_config->useOfflineFIDO)
-			{
-				// Give user feedback if we are in a visible offline flow
-				pqcws->SetStatusMessage(EDUMFATranslate(TEXT_FIDO_CHECKING_OFFLINE_STATUS).c_str());
-			}
-
-			int checkedCount = 0;
-			for (const auto& item : tokensToCheck)
-			{
-				// Optimization: If we are checking ALL tokens, we might process the same user multiple times.
-				// The overhead is network-bound, so the loop is fine.
-				_eduMFA.OfflineRefillFIDO(Convert::ToWString(item.username), item.serial);
-				checkedCount++;
-			}
-			EDUMFADebug("Pre-flight check completed for " + to_string(checkedCount) + " tokens.");
-		}
-
-		// Even if we checked everyone, we only disable Offline Mode if the CURRENT user lost their data.
-		if (!_eduMFA.OfflineFIDODataExistsFor(username))
-		{
-			EDUMFADebug("Offline data for current user is invalid. Disabling offline mode.");
-			if (_config->useOfflineFIDO)
-			{
-				_config->useOfflineFIDO = false;
-			}
-		}
-	}
-
-	// Send a request to eduMFA, try offline authentication or fido2, depending on what happened before
+	// Send a request to eduMFA, try offline authentication or FIDO2, depending on what happened before
 	if (isSendRequest)
 	{
 		HRESULT hr = E_FAIL;
 		// Offline OTP check
-		if (isOfflineCheck && (_config->mode < Mode::SEC_KEY_ANY))
+		if (isOfflineCheck && !IsSecKeyMode(_config->mode))
 		{
 			string serialUsed;
 			hr = _eduMFA.OfflineCheck(username, passToSend, serialUsed);
@@ -2827,37 +1948,13 @@ try
 		}
 
 		// FIDO Authentication
-		if (!_eduMFASuccess && _config->IsModeOneOf(Mode::SEC_KEY_NO_PIN, Mode::SEC_KEY_PIN, Mode::SEC_KEY_NO_DEVICE)
-			&& ((_config->lastResponseWithChallenge && !_config->lastResponseWithChallenge->passkeyRegistration)
-				|| _config->usePasskey || _config->useOfflineFIDO))
+		if (!_eduMFASuccess && IsSecKeyMode(_config->mode))
 		{
 			hr = FIDOAuthentication(pqcws);
 			if (FAILED(hr))
 			{
 				return hr;
 			}
-		}
-		// FIDO Registration
-		else if (
-			!_eduMFASuccess
-			&& _config->IsModeOneOf(
-				Mode::SEC_KEY_REG, Mode::SEC_KEY_REG_PIN, Mode::SEC_KEY_NO_DEVICE, Mode::SEC_KEY_SET_PIN)
-			&& _config->lastResponseWithChallenge && _config->lastResponseWithChallenge->passkeyRegistration)
-		{
-			if (!_passkeyRegistrationFailed)
-			{
-				hr = FIDORegistration(pqcws);
-				if (SUCCEEDED(hr))
-				{
-					_eduMFASuccess = true;
-				}
-			}
-			else
-			{
-				SetMode(Mode::EDUMFA);
-				hr = E_FAIL;
-			}
-			return hr;
 		}
 		else if (!_eduMFASuccess) // OTP
 		{

@@ -26,17 +26,14 @@
 #include "Endpoint.h"
 #include "EduMFAConfig.h"
 #include "FIDOSignResponse.h"
-#include "FIDORegistrationResponse.h"
 #include <Windows.h>
 #include <map>
 #include <functional>
 #include <atomic>
-#include <optional>
 
 constexpr auto EDUMFA_ENDPOINT_VALIDATE_CHECK = "/validate/check";
 constexpr auto EDUMFA_ENDPOINT_POLLTRANSACTION = "/validate/polltransaction";
 constexpr auto EDUMFA_ENDPOINT_OFFLINE_REFILL = "/validate/offlinerefill";
-constexpr auto EDUMFA_ENDPOINT_VALIDATE_INITIALIZE = "/validate/initialize";
 
 #define EDUMFA_ERROR_WRONG_PARAMETER ((HRESULT)0x88809011)
 
@@ -74,54 +71,17 @@ public:
 		const std::wstring& otp,
 		EduMFAResponse& responseObj,
 		const std::string& transactionId = std::string(),
-		const std::wstring& upn = std::wstring(),
-		const std::map<std::string, std::string>& headers = std::map<std::string, std::string>());
+		const std::wstring& upn = std::wstring());
 
-	/// <summary>
-	/// Authenticate with WebAuthn using the /validate/check endpoint. The server response is written to responseObj.
-	/// </summary>
-	/// <param name="username"></param>
-	/// <param name="domain"></param>
-	/// <param name="webAuthnSignResponse"></param>
-	/// <param name="origin"></param>
-	/// <param name="responseObj">This will be filled with the response of the server if no error occurred</param>
-	/// <param name="transaction_id">Required for this function. WebAuthn is always challenge-response</param>
-	/// <returns>S_OK if the request was processed correctly. Possible error codes: EDUMFA_ERROR_ENDPOINT_SETUP, EDUMFA_ERROR_SERVER_UNAVAILABLE, EDUMFA_JSON_PARSE_ERROR</returns>
+	// Answer a WebAuthn challenge. The Origin header must match the origin in the client data.
 	HRESULT ValidateCheckFIDO(
 		const std::wstring& username,
 		const std::wstring& domain,
-		const FIDOAssertionData& fidoAssertion,
-		std::string clientData,
+		const FIDOSignResponse& signResponse,
 		const std::string& origin,
 		EduMFAResponse& responseObj,
 		const std::string& transactionId,
 		const std::wstring& upn = std::wstring());
-
-	/// <summary>
-	///
-	/// </summary>
-	/// <param name="transactionId"></param>
-	/// <param name="serial"></param>
-	/// <param name="username"></param>
-	/// <param name="registrationResponse"></param>
-	/// <param name="origin"></param>
-	/// <returns></returns>
-	HRESULT ValidateCheckCompletePasskeyRegistration(
-		const std::string& transactionId,
-		const std::string& serial,
-		const std::wstring& username,
-		const std::wstring& domain,
-		FIDORegistrationResponse registrationResponse,
-		const std::string& origin,
-		EduMFAResponse& piresponse);
-
-	/// <summary>
-	///
-	/// </summary>
-	/// <param name="type"></param>
-	/// <param name="response"></param>
-	/// <returns></returns>
-	HRESULT ValidateInitialize(EduMFAResponse& response, const std::string& type = "passkey");
 
 	/// <summary>
 	/// Try to validate the given OTP value with the offline data for the user.
@@ -138,8 +98,6 @@ public:
 	/// <param name="lastOTP"></param>
 	/// <returns>S_OK, E_FAIL, EDUMFA_JSON_PARSE_ERROR, EDUMFA_ERROR_ENDPOINT_SETUP, EDUMFA_ERROR_SERVER_UNAVAILABLE</returns>
 	HRESULT OfflineRefill(const std::wstring& username, const std::wstring& lastOTP, const std::string& serial);
-
-	HRESULT OfflineRefillFIDO(const std::wstring& username, const std::string& serial);
 
 	bool StopPoll();
 
@@ -161,18 +119,7 @@ public:
 	//
 	bool PollTransaction(std::string transactionId);
 
-	bool OfflineFIDODataExistsFor(std::wstring username);
-
-	bool CancelEnrollmentViaMultichallenge(std::string transactionId);
-
 	OfflineHandler offlineHandler;
-
-	/// <summary>
-	/// Return an offline FIDO2 sign request if offline FIDO2 token data is available. For every token, the credential_id will be in
-	/// allowed_credential
-	/// </summary>
-	/// <returns>std::optional<FIDO2SignRequest></returns>
-	std::optional<FIDOSignRequest> GetOfflineFIDOSignRequest();
 
 private:
 	HRESULT AppendRealm(std::wstring domain, std::map<std::string, std::string>& parameters);
@@ -184,6 +131,15 @@ private:
 		RequestMethod method);
 
 	HRESULT EvaluateResponse(std::string response, _Inout_ EduMFAResponse& responseObj);
+
+	// Adds the user and realm to the parameters
+	HRESULT SendValidateCheck(
+		const std::wstring& username,
+		const std::wstring& domain,
+		const std::wstring& upn,
+		std::map<std::string, std::string> parameters,
+		const std::map<std::string, std::string>& headers,
+		EduMFAResponse& responseObj);
 
 	void PollThread(
 		const std::wstring& username,

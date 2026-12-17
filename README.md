@@ -7,9 +7,7 @@ The Credential Provider communicates with the eduMFA authentication system via R
 *This project is a [fork](https://github.com/privacyidea/privacyidea-credential-provider) of the privacyIDEA Credential Provider.*
 
 ### Features
-* FIDO Authentication with Passkey/WebAuthn
-    - Usernameless
-    - Offline
+* FIDO authentication with WebAuthn tokens
     - With RDP
 * Push Token with the [eduMFA Authenticator App](https://github.com/eduMFA/authenticator)
 * OTP Token like HOTP, TOTP, Email or SMS
@@ -40,7 +38,7 @@ Supports libfido2 with PCSC enabled.
 
 A PowerShell script is provided to download and place all third-party dependencies automatically.
 This performs the same steps the CI workflow uses:
-1. Downloads libfido2 1.15.0 (win64) and extracts the static libs + headers into ``libfido2-1.15.0-nfc-enabled/``.
+1. Downloads libfido2 1.17.0 (win64) and extracts the static libs + headers into ``libfido2/``.
 2. Downloads nlohmann/json v3.12.0 (single-header ``json.hpp``) into ``CppClient/CppClient/nlohmann/``.
 
 ```

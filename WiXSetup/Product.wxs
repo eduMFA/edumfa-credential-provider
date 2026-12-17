@@ -67,7 +67,7 @@
 		<Property Id="CUSTOM_PORT">
 			<RegistrySearch Id="SearchCustomPort" Root="HKLM" Key="SOFTWARE\eduMFA\credentials-provider" Name="custom_port" Win64="$(var.Win64)" Type="raw" />
 		</Property>
-		<Property Id="PATH" Value="/path/to/edumfa">
+		<Property Id="PATH">
 			<RegistrySearch Id="SearchPath" Root="HKLM" Key="SOFTWARE\eduMFA\credentials-provider" Name="path" Win64="$(var.Win64)" Type="raw" />
 		</Property>
 		<Property Id="LOGIN_TEXT">
@@ -151,17 +151,11 @@
 		<Property Id="WEBAUTHN_PIN_HINT">
 			<RegistrySearch Id="SearchWebAuthnPinHint" Root="HKLM" Key="SOFTWARE\eduMFA\credentials-provider" Name="webauthn_pin_hint" Win64="$(var.Win64)" Type="raw" />
 		</Property>
-		<Property Id="WEBAUTHN_OFFLINE_NO_PIN">
-			<RegistrySearch Id="SearchWebAuthnOfflineNoPIN" Root="HKLM" Key="SOFTWARE\eduMFA\credentials-provider" Name="webauthn_offline_no_pin" Win64="$(var.Win64)" Type="raw" />
-		</Property>
 		<Property Id="OTP_FAIL_RETURN_TO_FIRST_STEP">
 			<RegistrySearch Id="SearchOtpFailReturnToFirstStep" Root="HKLM" Key="SOFTWARE\eduMFA\credentials-provider" Name="otp_fail_return_to_first_step" Win64="$(var.Win64)" Type="raw" />
 		</Property>
 		<Property Id="USERNAME_PASSWORD">
 			<RegistrySearch Id="SearchUsernamePassword" Root="HKLM" Key="SOFTWARE\eduMFA\credentials-provider" Name="username_password" Win64="$(var.Win64)" Type="raw" />
-		</Property>
-		<Property Id="DISABLE_PASSKEY">
-			<RegistrySearch Id="SearchDisablePasskey" Root="HKLM" Key="SOFTWARE\eduMFA\credentials-provider" Name="disable_passkey" Win64="$(var.Win64)" Type="raw" />
 		</Property>
 		<Property Id="SHOW_DOMAIN_HINT">
 			<RegistrySearch Id="SearchShowDomainHint" Root="HKLM" Key="SOFTWARE\eduMFA\credentials-provider" Name="show_domain_hint" Win64="$(var.Win64)" Type="raw" />
@@ -215,15 +209,6 @@
 		<Property Id="REG_LOCALES_PATH_NEW">
 			<RegistrySearch Id="SearchLocalesPathNew" Root="HKLM" Key="SOFTWARE\eduMFA\credentials-provider" Name="locales_path" Win64="$(var.Win64)" Type="raw" />
 		</Property>
-		<Property Id="WEBAUTHN_OFFLINE_SECOND_STEP">
-			<RegistrySearch Id="SearchWebAuthnOfflineSecondStep" Root="HKLM" Key="SOFTWARE\eduMFA\credentials-provider" Name="webauthn_offline_second_step" Win64="$(var.Win64)" Type="raw" />
-		</Property>
-		<Property Id="WEBAUTHN_OFFLINE_PREFERRED">
-			<RegistrySearch Id="SearchWebAuthnOfflinePreferred" Root="HKLM" Key="SOFTWARE\eduMFA\credentials-provider" Name="webauthn_offline_preferred" Win64="$(var.Win64)" Type="raw" />
-		</Property>
-		<Property Id="WEBAUTHN_OFFLINE_HIDE_FIRST_STEP">
-			<RegistrySearch Id="SearchWebAuthnOfflineHideFirstStep" Root="HKLM" Key="SOFTWARE\eduMFA\credentials-provider" Name="webauthn_offline_hide_first_step" Win64="$(var.Win64)" Type="raw" />
-		</Property>
 		<Property Id="AUTOLOGON_USERNAME">
 			<RegistrySearch Id="SearchAutologonUsername" Root="HKLM" Key="SOFTWARE\eduMFA\credentials-provider" Name="autologon_username" Win64="$(var.Win64)" Type="raw" />
 		</Property>
@@ -245,9 +230,6 @@
 		<Property Id="DISABLE_WINDOWS_HELLO_FOR_CREDUI">
 			<RegistrySearch Id="SearchDisableWindowsHelloCredUI" Root="HKLM" Key="SOFTWARE\eduMFA\credentials-provider" Name="disable_windows_hello_for_credui" Win64="$(var.Win64)" Type="raw" />
 		</Property>
-		<Property Id="CHECK_ALL_OFFLINE_CREDENTIALS">
-			<RegistrySearch Id="SearchCheckAllOffline" Root="HKLM" Key="SOFTWARE\eduMFA\credentials-provider" Name="check_all_offline_credentials" Win64="$(var.Win64)" Type="raw" />
-		</Property>
 		<Property Id="LIBFIDO_DEBUG">
 			<RegistrySearch Id="SearchLibfidoDebug" Root="HKLM" Key="SOFTWARE\eduMFA\credentials-provider" Name="libfido_debug" Win64="$(var.Win64)" Type="raw" />
 		</Property>
@@ -256,9 +238,6 @@
 		</Property>
 		<Property Id="HEADER_ACCEPT_LANGUAGE" Value="system">
 			<RegistrySearch Id="SearchHeaderAcceptLanguage" Root="HKLM" Key="SOFTWARE\eduMFA\credentials-provider" Name="header_accept_language" Win64="$(var.Win64)" Type="raw" />
-		</Property>
-		<Property Id="PASSKEY_FIRST_STEP">
-			<RegistrySearch Id="SearchPasskeyFirstStep" Root="HKLM" Key="SOFTWARE\eduMFA\credentials-provider" Name="passkey_first_step" Win64="$(var.Win64)" Type="raw" />
 		</Property>
 		<Directory Id="TARGETDIR" Name="SourceDir">
 			<Directory Id="$(var.PlatformProgramFilesFolder)">
@@ -348,12 +327,7 @@
 						<RegistryValue Name="enable_filter" Type="string" Value="[ENABLE_FILTER]" />
 						<RegistryValue Name="filter_whitelist" Type="multiString" Value="[FILTER_WHITELIST]" />
 						<RegistryValue Name="webauthn_preferred" Type="string" Value="[WEBAUTHN_PREFERRED]" />
-						<RegistryValue Name="webauthn_offline_no_pin" Type="string" Value="[WEBAUTHN_OFFLINE_NO_PIN]" />
-						<RegistryValue Name="disable_passkey" Type="string" Value="[DISABLE_PASSKEY]" />
-						<RegistryValue Name="webauthn_offline_second_step" Type="string" Value="[WEBAUTHN_OFFLINE_SECOND_STEP]" />
-						<RegistryValue Name="webauthn_offline_hide_first_step" Type="string" Value="[WEBAUTHN_OFFLINE_HIDE_FIRST_STEP]" />
-						<RegistryValue Name="webauthn_offline_preferred" Type="string" Value="[WEBAUTHN_OFFLINE_PREFERRED]" />
-						<RegistryValue Name="trusted_rpids" Type="multiString" Value="[TRUSTED_RPIDS]" />
+						<RegistryValue Name="trusted_rpids" Type="string" Value="[TRUSTED_RPIDS]" />
 						<RegistryValue Name="libfido_debug" Type="string" Value="[LIBFIDO_DEBUG]" />
 						<RegistryValue Name="offline_file" Type="string" Value="[OFFLINE_FILE_PATH]" />
 						<RegistryValue Name="offline_try_window" Type="string" Value="[OFFLINE_TRY_WINDOW]" />
@@ -361,10 +335,8 @@
 						<RegistryValue Name="offline_show_info" Type="string" Value="[OFFLINE_SHOW_INFO]" />
 						<RegistryValue Name="offline_expiration_days" Type="string" Value="[OFFLINE_EXPIRATION_DAYS]" />
 						<RegistryValue Name="offline_delete_after_days" Type="string" Value="[OFFLINE_DELETE_AFTER_DAYS]" />
-						<RegistryValue Name="check_all_offline_credentials" Type="string" Value="[CHECK_ALL_OFFLINE_CREDENTIALS]" />
 						<RegistryValue Name="header_accept_language" Type="string" Value="[HEADER_ACCEPT_LANGUAGE]" />
 						<RegistryValue Name="user_agent_hide_computer_name" Type="string" Value="" />
-						<RegistryValue Name="passkey_first_step" Type="string" Value="[PASSKEY_FIRST_STEP]" />
 						<RegistryValue Name="locales_path" Type="string" Value="[LOCALES_PATH]" />
 						<RegistryValue Name="debug_log" Type="string" Value="[DEBUG_LOG]" />
 						<RegistryValue Name="no_default" Type="string" Value="[NO_DEFAULT]" />

@@ -31,12 +31,6 @@
 
 using namespace std;
 
-bool IsExpired(const OfflineData& item)
-{
-	// expiration 0 means never expires (legacy or configured that way)
-	return item.expiration != 0 && time(nullptr) > item.expiration;
-}
-
 std::wstring getErrorText(DWORD err)
 {
 	LPWSTR msgBuf = nullptr;
@@ -100,7 +94,7 @@ HRESULT OfflineHandler::VerifyOfflineOTP(const std::wstring& otp, const std::str
 	HRESULT success = E_FAIL;
 	for (auto& item : _dataSets)
 	{
-		if (!item.isWebAuthn() && Convert::ToUpperCase(item.username) == Convert::ToUpperCase(username))
+		if (Convert::ToUpperCase(item.username) == Convert::ToUpperCase(username))
 		{
 			EDUMFADebug("Trying token " + item.serial);
 			const int lowestKey = item.GetLowestKey();
@@ -241,43 +235,6 @@ std::vector<std::pair<std::string, size_t>> OfflineHandler::GetTokenInfo(const s
 	return ret;
 }
 
-std::vector<OfflineData> OfflineHandler::GetFIDODataFor(const std::string& username, bool includeExpired)
-{
-	std::vector<OfflineData> ret;
-	for (auto& item : _dataSets)
-	{
-		// Check if username and type match and expiry optionally. Expired ones might be included to have a chance to refill them.
-		if (Convert::ToUpperCase(item.username) == Convert::ToUpperCase(username) && item.isWebAuthn())
-		{
-			if (!includeExpired && IsExpired(item))
-			{
-				EDUMFADebug("Skipping expired offline token: " + item.serial);
-				continue;
-			}
-			ret.push_back(item);
-		}
-	}
-	return ret;
-}
-
-std::vector<OfflineData> OfflineHandler::GetAllFIDOData(bool includeExpired)
-{
-	std::vector<OfflineData> ret;
-	for (auto& item : _dataSets)
-	{
-		if (item.isWebAuthn())
-		{
-			if (!includeExpired && IsExpired(item))
-			{
-				// Debug log optional here to avoid spam if many are expired
-				continue;
-			}
-			ret.push_back(item);
-		}
-	}
-	return ret;
-}
-
 void OfflineHandler::Prune(int days)
 {
 	// 0 = Feature disabled, or invalid negative days
@@ -329,54 +286,6 @@ void OfflineHandler::Prune(int days)
 		EDUMFADebug("Removed " + to_string(initialSize - _dataSets.size()) + " stale credentials.");
 		SaveToFile();
 	}
-}
-bool OfflineHandler::RemoveOfflineData(const std::string& username, const std::string& serial)
-{
-	bool found = false;
-	for (auto& item : _dataSets)
-	{
-		if (Convert::ToUpperCase(item.username) == Convert::ToUpperCase(username) && item.serial == serial)
-		{
-			_dataSets.erase(std::remove(_dataSets.begin(), _dataSets.end(), item), _dataSets.end());
-			found = true;
-			break;
-		}
-	}
-
-	if (!found)
-	{
-		EDUMFADebug("Offline: No data to remove for " + username + " and token " + serial);
-	}
-
-	return found;
-}
-
-bool OfflineHandler::UpdateRefilltoken(std::string serial, std::string refilltoken)
-{
-	for (auto& item : _dataSets)
-	{
-		if (item.serial == serial)
-		{
-			item.refilltoken = refilltoken;
-			item.expiration = CalculateNewExpiration();
-			return true;
-		}
-	}
-	return false;
-}
-
-std::optional<std::string> OfflineHandler::GetUsernameForSerial(const std::string& serial)
-{
-	std::optional<std::string> ret = std::nullopt;
-	for (auto& item : _dataSets)
-	{
-		if (item.serial == serial)
-		{
-			ret = item.username;
-			break;
-		}
-	}
-	return ret;
 }
 
 HRESULT OfflineHandler::SaveToFile()

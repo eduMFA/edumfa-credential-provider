@@ -13,17 +13,12 @@ enum FIELD_ID
 	FID_FIDO_PIN = 6,
 	FID_NEW_PASS_1 = 7,
 	FID_NEW_PASS_2 = 8,
-	FID_NEW_PIN_1 = 9,
-	FID_NEW_PIN_2 = 10,
-	FID_SUBMIT_BUTTON = 11,
-	FID_SUBTEXT = 12,
-	FID_OFFLINE_INFO = 13,
-	FID_FIDO_ONLINE = 14,
-	FID_FIDO_OFFLINE = 15,
-	FID_RESET_LINK = 16,
-	FID_CANCEL_ENROLLMENT = 17,
-	FID_USER_SELECT = 18,
-	FID_NUM_FIELDS = 19
+	FID_SUBMIT_BUTTON = 9,
+	FID_SUBTEXT = 10,
+	FID_OFFLINE_INFO = 11,
+	FID_FIDO_LINK = 12,
+	FID_RESET_LINK = 13,
+	FID_NUM_FIELDS = 14
 };
 
 // The first value indicates when the tile is displayed (selected, not selected)
@@ -45,16 +40,11 @@ static const FIELD_STATE_PAIR s_rgScenarioUsername[] = {
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_PIN
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PASS_1
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PASS_2
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PIN_1
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PIN_2
 	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_SUBMIT_BUTTON
 	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_SUBTEXT
 	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_OFFLINE_INFO
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_ONLINE
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_OFFLINE
+	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_LINK
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_RESET_LINK
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_CANCEL_ENROLLMENT
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_USER_SELECT
 };
 
 // USERNAMEPASSWORD
@@ -68,16 +58,11 @@ static const FIELD_STATE_PAIR s_rgScenarioUsernamePassword[] = {
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_PIN
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PASS_1
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PASS_2
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PIN_1
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PIN_2
 	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_SUBMIT_BUTTON
 	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_SUBTEXT
 	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_OFFLINE_INFO
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_ONLINE
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_OFFLINE
+	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_LINK
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_RESET_LINK
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_CANCEL_ENROLLMENT
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_USER_SELECT
 };
 
 // EDUMFA
@@ -91,16 +76,11 @@ static const FIELD_STATE_PAIR s_rgScenarioEduMFA[] = {
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_PIN
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PASS_1
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PASS_2
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PIN_1
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PIN_2
 	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_SUBMIT_BUTTON
 	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_SUBTEXT
 	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_OFFLINE_INFO
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_ONLINE
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_OFFLINE
+	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_LINK
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_RESET_LINK
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_CANCEL_ENROLLMENT
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_USER_SELECT
 };
 
 // PASSWORD
@@ -114,16 +94,11 @@ static const FIELD_STATE_PAIR s_rgScenarioPassword[] = {
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_PIN
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PASS_1
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PASS_2
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PIN_1
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PIN_2
 	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_SUBMIT_BUTTON
 	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_SUBTEXT
 	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_OFFLINE_INFO
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_ONLINE
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_OFFLINE
+	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_LINK
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_RESET_LINK
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_CANCEL_ENROLLMENT
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_USER_SELECT
 };
 
 // CHANGE PASSWORD
@@ -137,86 +112,14 @@ static const FIELD_STATE_PAIR s_rgScenarioPasswordChange[] = {
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_PIN
 	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_FOCUSED }, // FID_NEW_PASS_1
 	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_NEW_PASS_2
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PIN_1
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PIN_2
 	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_SUBMIT_BUTTON
 	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_SUBTEXT
 	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_OFFLINE_INFO
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_ONLINE
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_OFFLINE
+	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_LINK
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_RESET_LINK
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_CANCEL_ENROLLMENT
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_USER_SELECT
 };
 
-// This automatically hides Old Password/OTP and shows only the two new PIN fields.
-static const FIELD_STATE_PAIR s_rgScenarioSetPin[] = {
-	{ CPFS_DISPLAY_IN_BOTH, CPFIS_NONE },             // FID_LOGO
-	{ CPFS_DISPLAY_IN_BOTH, CPFIS_NONE },             // FID_LARGE_TEXT
-	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_SMALL_TEXT
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_USERNAME
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_PASSWORD (Hidden!)
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_OTP
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_PIN
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PASS_1
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PASS_2
-	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_FOCUSED }, // FID_NEW_PIN_1 (Focused)
-	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_NEW_PIN_2
-	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_SUBMIT_BUTTON
-	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_SUBTEXT
-	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_OFFLINE_INFO
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_ONLINE
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_OFFLINE
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_RESET_LINK
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_CANCEL_ENROLLMENT
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_USER_SELECT
-};
-
-static const FIELD_STATE_PAIR s_rgScenarioSelectUser[] = {
-	{ CPFS_DISPLAY_IN_BOTH, CPFIS_NONE },             // FID_LOGO
-	{ CPFS_DISPLAY_IN_BOTH, CPFIS_NONE },             // FID_LARGE_TEXT
-	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_SMALL_TEXT
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_USERNAME
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_PASSWORD
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_OTP
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_PIN
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PASS_1
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PASS_2
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PIN_1
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PIN_2
-	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_SUBMIT_BUTTON
-	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_SUBTEXT
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_OFFLINE_INFO
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_ONLINE
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_OFFLINE
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_RESET_LINK
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_CANCEL_ENROLLMENT
-	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_FOCUSED }, // FID_USER_SELECT
-};
-
-static const FIELD_STATE_PAIR s_rgScenarioUnlockFirstStepPassword[] = {
-	{ CPFS_DISPLAY_IN_BOTH, CPFIS_NONE },             // FID_LOGO
-	{ CPFS_DISPLAY_IN_BOTH, CPFIS_NONE },             // FID_LARGE_TEXT
-	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_SMALL_TEXT
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_USERNAME
-	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_FOCUSED }, // FID_PASSWORD
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_OTP
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_PIN
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PASS_1
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PASS_2
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PIN_1
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PIN_2
-	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_SUBMIT_BUTTON
-	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_SUBTEXT
-	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_OFFLINE_INFO
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_ONLINE
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_OFFLINE
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_RESET_LINK
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_CANCEL_ENROLLMENT
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_USER_SELECT
-};
-
-// Show only FID_PASSWORD to get the PIN of the Device
+// Show only FID_FIDO_PIN to get the PIN of the device
 static const FIELD_STATE_PAIR s_rgScenarioSecurityKey[] = {
 	{ CPFS_DISPLAY_IN_BOTH, CPFIS_NONE },             // FID_LOGO
 	{ CPFS_DISPLAY_IN_BOTH, CPFIS_NONE },             // FID_LARGE_TEXT
@@ -227,16 +130,11 @@ static const FIELD_STATE_PAIR s_rgScenarioSecurityKey[] = {
 	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_FOCUSED }, // FID_FIDO_PIN (Focused!)
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PASS_1
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PASS_2
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PIN_1
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_NEW_PIN_2
 	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_SUBMIT_BUTTON
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_SUBTEXT
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_OFFLINE_INFO
-	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_FIDO_ONLINE
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_FIDO_OFFLINE
+	{ CPFS_DISPLAY_IN_SELECTED_TILE, CPFIS_NONE },    // FID_FIDO_LINK
 	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_RESET_LINK
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_CANCEL_ENROLLMENT
-	{ CPFS_HIDDEN, CPFIS_NONE },                      // FID_USER_SELECT
 };
 
 // Field descriptors for unlock and logon.
@@ -250,14 +148,9 @@ static CREDENTIAL_PROVIDER_FIELD_DESCRIPTOR s_rgScenarioCredProvFieldDescriptors
 	{ FID_FIDO_PIN, CPFT_PASSWORD_TEXT, L"Security Key PIN" },
 	{ FID_NEW_PASS_1, CPFT_PASSWORD_TEXT, L"New Password" },
 	{ FID_NEW_PASS_2, CPFT_PASSWORD_TEXT, L"Confirm password" },
-	{ FID_NEW_PIN_1, CPFT_PASSWORD_TEXT, L"New PIN" },
-	{ FID_NEW_PIN_2, CPFT_PASSWORD_TEXT, L"Confirm PIN" },
 	{ FID_SUBMIT_BUTTON, CPFT_SUBMIT_BUTTON, L"Submit" },
 	{ FID_SUBTEXT, CPFT_SMALL_TEXT, L"Sign in to: " },
 	{ FID_OFFLINE_INFO, CPFT_SMALL_TEXT, L"Available offline token: " },
-	{ FID_FIDO_ONLINE, CPFT_COMMAND_LINK, L"Use Security Key Online" },
-	{ FID_FIDO_OFFLINE, CPFT_COMMAND_LINK, L"Use Security Key Offline" },
+	{ FID_FIDO_LINK, CPFT_COMMAND_LINK, L"Use Security Key" },
 	{ FID_RESET_LINK, CPFT_COMMAND_LINK, L"Reset Login" },
-	{ FID_CANCEL_ENROLLMENT, CPFT_COMMAND_LINK, L"Not now" },
-	{ FID_USER_SELECT, CPFT_COMBOBOX, L"Select User" },
 };

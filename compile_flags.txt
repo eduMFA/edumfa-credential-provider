@@ -12,7 +12,7 @@
 -ICredentialProvider
 -IShared
 -Iversioning
--Ilibfido2-1.15.0-nfc-enabled/include
+-Ilibfido2/include
 -DNDEBUG
 -DUNICODE
 -D_UNICODE

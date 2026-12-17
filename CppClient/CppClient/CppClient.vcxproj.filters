@@ -30,19 +30,10 @@
     <ClInclude Include="FIDODevice.h">
       <Filter>FIDO</Filter>
     </ClInclude>
-    <ClInclude Include="FIDORegistrationRequest.h">
-      <Filter>FIDO</Filter>
-    </ClInclude>
-    <ClInclude Include="FIDORegistrationResponse.h">
-      <Filter>FIDO</Filter>
-    </ClInclude>
     <ClInclude Include="FIDOSignRequest.h">
       <Filter>FIDO</Filter>
     </ClInclude>
     <ClInclude Include="FIDOSignResponse.h">
-      <Filter>FIDO</Filter>
-    </ClInclude>
-    <ClInclude Include="FIDOException.h">
       <Filter>FIDO</Filter>
     </ClInclude>
     <ClInclude Include="SecureString.h" />

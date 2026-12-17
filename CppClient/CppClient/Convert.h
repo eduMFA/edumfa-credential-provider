@@ -36,7 +36,6 @@ public:
 	static std::vector<unsigned char> Base64Decode(const std::string& base64String);
 	static std::vector<unsigned char> Base64URLDecode(const std::string& base64String);
 	static std::string Base64Encode(const unsigned char* data, const size_t size, bool padded = false);
-	static std::string Base64Encode(const std::vector<unsigned char>& data, bool padded = false);
 	static std::string Base64URLEncode(const unsigned char* data, const size_t size, bool padded = false);
 	static std::string Base64URLEncode(const std::vector<unsigned char>& data, bool padded = false);
 
@@ -51,8 +50,6 @@ public:
 
 	static std::string BytesToHex(const unsigned char* data, const size_t dataSize);
 	static std::string BytesToHex(std::vector<unsigned char> bytes);
-
-	static std::vector<unsigned char> HexToBytes(const std::string& hexString);
 
 	static std::string ReplaceAll(const std::string& input, const std::string& target, const std::string& replacement);
 };

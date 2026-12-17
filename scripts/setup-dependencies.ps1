@@ -34,16 +34,18 @@ if (-not (Test-Path (Join-Path $SolutionDir "EduMFA-CredentialProvider.sln"))) {
 Write-Host "Using SolutionDir: $SolutionDir"
 
 # ---------------------------------------------------------------------------
-# Step 1: libfido2 1.15.0
+# Step 1: libfido2
 # ---------------------------------------------------------------------------
+$libfido2Version = "1.17.0"
 Write-Host ""
-Write-Host "=== Step 1/2: libfido2 1.15.0 ==="
+Write-Host "=== Step 1/2: libfido2 $libfido2Version ==="
 
-$libfido2Url = "https://developers.yubico.com/libfido2/Releases/libfido2-1.15.0-win.zip"
+$libfido2Name = "libfido2-$libfido2Version-win"
+$libfido2Url = "https://developers.yubico.com/libfido2/Releases/$libfido2Name.zip"
 $tempDir = [IO.Path]::GetTempPath()
-$libfido2ZipPath = Join-Path $tempDir "libfido2-1.15.0-win.zip"
-$libfido2ExtractDir = Join-Path $tempDir "libfido2-1.15.0_extract"
-$libfido2DestDir = Join-Path $SolutionDir "libfido2-1.15.0-nfc-enabled"
+$libfido2ZipPath = Join-Path $tempDir "$libfido2Name.zip"
+$libfido2ExtractDir = Join-Path $tempDir "${libfido2Name}_extract"
+$libfido2DestDir = Join-Path $SolutionDir "libfido2"
 
 Write-Host "Downloading libfido2 from: $libfido2Url"
 Invoke-WebRequest -Uri $libfido2Url -OutFile $libfido2ZipPath
@@ -54,8 +56,8 @@ if (Test-Path $libfido2ExtractDir) {
 }
 Expand-Archive -Path $libfido2ZipPath -DestinationPath $libfido2ExtractDir -Force
 
-$srcStatic = Join-Path $libfido2ExtractDir "libfido2-1.15.0-win/Win64/Release/v143/static"
-$srcInclude = Join-Path $libfido2ExtractDir "libfido2-1.15.0-win/include"
+$srcStatic = Join-Path $libfido2ExtractDir "$libfido2Name/Win64/Release/v143/static"
+$srcInclude = Join-Path $libfido2ExtractDir "$libfido2Name/include"
 
 if (-not (Test-Path $srcStatic)) {
     Write-Error "libfido2 static lib directory not found in archive: $srcStatic"

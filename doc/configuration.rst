@@ -31,13 +31,11 @@ The hostname of the eduMFA Authentication Service. This is usually something lik
 The path to the eduMFA Authentication Service, if applicable.
 E.g., */test/path/edumfa*
 
-.. note:: The entry */path/to/edumfa* is a placeholder. If it is read by the Credential Provider, it is treated as an empty entry.
+.. note:: Older installers wrote the placeholder */path/to/edumfa*. The Credential Provider treats it as empty.
 
 **custom_port**
 
-This entry is not there by default. You can add it to declare a custom port. The value must be of type *REG_SZ* with the name *custom_port*.
-
-.. note:: By default, the port is the default HTTPS port, which is 443.
+The port of the eduMFA Authentication Service. The installer asks for it next to the hostname. The value must be of type *REG_SZ*. If it is empty, the Credential Provider uses port 443.
 
 **ssl_ignore_invalid_cn**
 
@@ -248,59 +246,18 @@ In scenarios where the eduMFA Credential Provider is to be used for RDP connecti
 FIDO
 ----
 
-.. warning::
-   FIDO/WebAuthn authentication against eduMFA is currently broken, because the eduMFA WebAuthn API differs from privacyIDEA's.
-   This is tracked in `#8 <https://github.com/eduMFA/edumfa-credential-provider/issues/8>`_.
+The Credential Provider supports authentication with eduMFA WebAuthn tokens without EntraID. It also supports FIDO in RDP scenarios by using Windows Hello.
 
-The Credential Provider supports FIDO Authentication without EntraID. Starting with version 3.7.0, it also supports FIDO in RDP scenarios by using Windows Hello.
+The Credential Provider answers WebAuthn challenges in the second step, so it needs the username first. Configure **two_step_send_empty_password** or **two_step_send_password** to trigger the challenge. It does not support usernameless login with passkeys or enrolling WebAuthn tokens, because eduMFA only offers both through endpoints that require an administrator.
 
-Currently, a passwordless login is not possible, as the Credential Provider Interface requires a username, domain, and password for the login. We are working on providing a solution for this. To use a passkey (and thus a usernameless login), simply click the link at the bottom to initiate the login with a passkey. This will cover the username and MFA step in one, and the Credential Provider will prompt for the password in the last step.
-
-Because a password (knowledge factor) is still required here, you can disable the *user_verification* (the prompt for the PIN of the security key) for the Credential Provider by creating a policy with ``webauthn_user_verification_requirement=discouraged`` in eduMFA. It is advised to use this policy only for the Credential Provider (e.g., by setting a condition on the User-Agent or IP). In other cases where passwordless login is possible, using this policy would result in a login with only one factor (ownership of the security key) and no knowledge factor (PIN/password).
-
-However, a specific behavior arises if a security key holds **multiple credentials** for the same Relying Party (RP ID). To display a selection list, the Credential Provider needs to retrieve the usernames associated with the credentials. Most FIDO2 devices treat this user metadata as sensitive information and protect it behind the PIN. If you set ``webauthn_user_verification_requirement=discouraged``, the user experiences a "double tap" flow:
-
-1. **First Tap:** The user taps the key without a PIN (honoring the policy). The device confirms valid credentials exist but refuses to release the usernames.
-2. **Escalation:** The Credential Provider detects the ambiguity and is forced to request the PIN to "unlock" the names.
-3. **Second Tap:** The user enters the PIN and taps again. The device returns the usernames, and the selection list appears.
-
-**Recommendation:** If you expect users to have multiple credentials on a single key, avoid the ``discouraged`` setting. Leaving User Verification as ``preferred`` or ``required`` ensures the PIN is requested immediately, allowing the selection list to populate after a single tap.
-
-To use WebAuthn tokens, it is required to configure **two_step_send_empty_password** or **two_step_send_password** to trigger a challenge! WebAuthn tokens are not usernameless. By default, Passkey tokens can *not* be triggered like WebAuthn tokens. You can set the policy ``passkey_trigger_by_pin=true`` in eduMFA to have Passkeys behave like WebAuthn tokens, and the Credential Provider is able to handle that as well.
-
-.. warning::
-   After you are prompted to touch your security key, it is not possible to cancel the operation. Even though there is a cancel button, control is transferred to the device until the operation is completed or times out!
+The Credential Provider Interface still requires the Windows password. You can therefore skip the security key PIN prompt with the eduMFA policy ``webauthn_user_verification_requirement=discouraged``. Restrict this policy to the Credential Provider, for example with a condition on the User-Agent or IP. In applications that log in without a password, the policy leaves the security key as the only factor.
 
 .. note::
    Windows Hello is not supported for local logins because the UI cannot be rendered in Logon/Unlock scenarios. To use FIDO in RDP scenarios, only Windows Hello will be used, because it handles the tunneling of the FIDO data to the local device.
 
-**passkey_first_step**
-
-Set to ``1`` to have the Credential Provider start immediately in Passkey mode (Usernameless). Instead of seeing the Username/Password fields, the user will be prompted to touch their security key immediately. If the initialization fails (e.g., server unreachable), it falls back to the standard login fields.
-
-**disable_passkey**
-
-Set to ``1`` to disable the option to log in with a passkey, that is offered in the first step.
-
 **webauthn_preferred**
 
 Set to ``1`` to continue directly with webauthn mode after receiving a webauthn challenge. By default, the second step is OTP mode.
-
-**webauthn_offline_no_pin**
-
-Set this to ``1`` to not be prompted for the security key PIN when doing offline authentication with WebAuthn or Passkey. Online authentications remain controlled by eduMFA.
-
-**webauthn_offline_second_step**
-
-Set this to ``1`` to have the clickable link for a FIDO Authentication in the second step (eduMFA), in addition to the first step, which is enabled by default. In an offline scenario, the user can then enter their username (+password), press enter, and then will be offered to use the security key, just as if a FIDO token had been triggered if the machine was online. If an online FIDO authentication has been triggered, this will obviously have no effect. If this setting has an effect, the link in the second step will use the same text as the online one would, so it looks the same to the user.
-
-**webauthn_offline_preferred**
-
-Set this to ``1`` to go directly to security key mode if **webauthn_offline_second_step** was used. Analogous to **webauthn_preferred**, but dedicated for offline authentications.
-
-**webauthn_offline_hide_first_step**
-
-Set this to ``1`` to hide the offline FIDO link in the first step.
 
 **disable_windows_hello_for_credui**
 
@@ -308,7 +265,7 @@ Set to ``1`` to disable the usage of Windows Hello for Credential UI scenarios (
 
 **trusted_rpids**
 
-A ``REG_MULTI_SZ`` list of Relying Party IDs that are trusted for FIDO operations. If this list is not empty, the Credential Provider will only allow FIDO operations for RP IDs contained in this list.
+The Relying Party IDs the Credential Provider accepts for FIDO operations, as a comma separated ``REG_SZ`` or a ``REG_MULTI_SZ``. The installer writes a ``REG_SZ``. If the list is empty, the Credential Provider accepts every RP ID.
 
 **libfido_debug**
 
@@ -318,9 +275,9 @@ Set to ``1`` to enable internal debug logging for the underlying ``libfido2`` li
 Offline Tokens
 --------------
 
-HOTP and FIDO (WebAuthn and Passkey) tokens can be configured to be usable without a connection to eduMFA. On the detail page of the token in eduMFA, select Application => Offline at the bottom. Now the token has to be used online once with the Credential Provider to retrieve the configured amount of OTPs in advance.
+HOTP tokens can work without a connection to eduMFA. On the detail page of the token in eduMFA, select Application => Offline at the bottom. The user then has to log in online once, so the Credential Provider can fetch the configured number of OTPs in advance.
 
-Using HOTP offline is no longer recommended because the token becomes unusable for online authentication or on any machine other than the one holding the offline values. FIDO tokens do not have this restriction and can be used for online and offline authentications simultaneously. The offline data of a FIDO token can also reside on multiple devices.
+An offline HOTP token becomes unusable for online authentication or on any machine other than the one holding the offline values.
 
 The following settings can be useful with offline tokens:
 
@@ -350,10 +307,6 @@ Sets the number of days an offline token remains valid after a successful online
 **offline_delete_after_days**
 
 Sets the number of days *after expiration* that a stale token is retained before being permanently deleted. This acts as a garbage collection mechanism. The calculation is relative to the expiration date: ``Deletion Date = Expiration Date + offline_delete_after_days``. Default is ``0``, which means stale tokens are never deleted.
-
-**check_all_offline_credentials**
-
-Set to ``1`` to validate all offline credentials against the server during login, instead of just the credentials for the current user. This is useful for "garbage collection" of old tokens from multiple users on shared machines.
 
 ------
 Realms

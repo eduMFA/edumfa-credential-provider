@@ -16,7 +16,7 @@ x64/
 nlohmann/
 lib/
 CppClient/nlohmann/json.hpp
-/libfido2-1.15.0-nfc-enabled
+/libfido2
 UpgradeLog.htm
 doc/_build/
 /xwin/

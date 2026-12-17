@@ -1550,7 +1550,7 @@ bool CCredential::IsRpIdAllowed(const std::string& rpId)
 	return false;
 }
 
-std::optional<FIDODevice> CCredential::GetPreferredFIDODevice()
+std::optional<FIDODevice> CCredential::GetPreferredFIDODevice(bool log)
 {
 	// Check if Windows Hello should be used:
 	// We are in CredUI (UAC) mode AND the admin has not disabled the use of native Windows Hello
@@ -1573,8 +1573,7 @@ std::optional<FIDODevice> CCredential::GetPreferredFIDODevice()
 	// If we are remote but Hello failed above, we check everything just in case.
 	const bool filterWindowsHello = !_config->isRemoteSession;
 
-	// Pass 'false' for logging to avoid spamming the log file during polling loops
-	auto devices = FIDODevice::GetDevices(filterWindowsHello, false);
+	auto devices = FIDODevice::GetDevices(filterWindowsHello, log);
 
 	if (!devices.empty())
 	{
@@ -1804,7 +1803,8 @@ std::optional<FIDODevice> CCredential::WaitForFIDODevice(IQueryContinueWithStatu
 			return std::nullopt;
 		}
 
-		auto dev = GetPreferredFIDODevice();
+		// Polling, only the lookup before the wait logs
+		auto dev = GetPreferredFIDODevice(false);
 		if (dev.has_value())
 		{
 			EDUMFADebug("WaitForFIDODevice: Found " + dev->GetProduct());

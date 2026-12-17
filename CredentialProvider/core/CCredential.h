@@ -168,7 +168,7 @@ private:
 
 	bool IsRpIdAllowed(const std::string& rpId);
 
-	std::optional<FIDODevice> GetPreferredFIDODevice();
+	std::optional<FIDODevice> GetPreferredFIDODevice(bool log = true);
 
 	// Waits until a FIDO2 device is found or the search is cancelled. If the search is cancelled, an empty optional is returned
 	// and _lastStatus is set to FIDO_ERR_OPERATION_DENIED.

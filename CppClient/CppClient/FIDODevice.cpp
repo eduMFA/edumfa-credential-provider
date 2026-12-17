@@ -232,9 +232,10 @@ std::vector<FIDODevice> FIDODevice::GetDevices(bool filterWindowsHello, bool log
 	for (size_t i = 0; i < ndevs; i++)
 	{
 		const fido_dev_info_t* di = fido_dev_info_ptr(deviceList.get(), i);
-		FIDODevice dev(di);
+		FIDODevice dev(di, log);
 
-		if (dev.IsWinHello() && filterWindowsHello)
+		// An empty path means opening the device failed
+		if (dev.GetPath().empty() || (dev.IsWinHello() && filterWindowsHello))
 		{
 			continue;
 		}
@@ -261,7 +262,10 @@ FIDODevice::FIDODevice(const fido_dev_info_t* devinfo, bool log)
 	int res = fido_dev_open_with_info(dev.get());
 	if (res != FIDO_OK)
 	{
-		EDUMFAError("fido_dev_open_with_info: " + std::string(fido_strerr(res)) + " " + std::to_string(res));
+		if (log)
+		{
+			EDUMFAError("fido_dev_open_with_info: " + std::string(fido_strerr(res)) + " " + std::to_string(res));
+		}
 	}
 	else
 	{

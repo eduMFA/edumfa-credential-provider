@@ -168,7 +168,6 @@ void Configuration::Load()
 	// Offline
 	offlineTreshold = rr.GetInt(L"offline_threshold");
 	offlineShowInfo = rr.GetBool(L"offline_show_info");
-	piconfig.offlineExpirationDays = rr.GetInt(L"offline_expiration_days");
 	piconfig.offlineDeleteAfterDays = rr.GetInt(L"offline_delete_after_days");
 	piconfig.offlineFilePath = rr.GetWString(L"offline_file");
 	piconfig.offlineTryWindow = rr.GetInt(L"offline_try_window");
@@ -369,7 +368,6 @@ void Configuration::LogConfig()
 	PrintIfIntIsNotNull("Offline try window", piconfig.offlineTryWindow);
 	PrintIfIntIsNotValue("Offline refill threshold", offlineTreshold, 10);
 	PrintIfIntIsNotNull("Offline show info", offlineShowInfo);
-	PrintIfIntIsNotNull("Offline expiration days", piconfig.offlineExpirationDays);
 	PrintIfIntIsNotNull("Offline delete after days", piconfig.offlineDeleteAfterDays);
 	PrintIfIntIsNotNull("OTP fail return to first step", otpFailReturnToFirstStep);
 	PrintIfIntIsNotNull("Username+Password Mode", usernamePassword);

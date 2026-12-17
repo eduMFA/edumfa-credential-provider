@@ -40,25 +40,24 @@ std::wstring getErrorText(DWORD err)
 	return (msgBuf == nullptr) ? wstring() : wstring(msgBuf);
 }
 
-OfflineHandler::OfflineHandler(const std::wstring& filePath, int tryWindow, int expirationDays, int deleteDays)
+OfflineHandler::OfflineHandler(const std::wstring& filePath, int tryWindow, int deleteAfterDays)
 {
 	_filePath = filePath.empty() ? _filePath : filePath;
 	_tryWindow = tryWindow == 0 ? _tryWindow : tryWindow; // Keep default if 0 is passed, or just use tryWindow
-	_expirationDays = expirationDays;
+	// Cap to prevent overflow
+	_deleteAfterDays = deleteAfterDays > 3650 ? 3650 : deleteAfterDays;
 
 	// Load the offline file
-	// Since _expirationDays is now set, LoadFromFile -> AddOfflineData will
-	// correctly calculate expiration for legacy items (value 0) during this call.
+	// AddOfflineData needs _deleteAfterDays to set missing expirations
 	const HRESULT hr = LoadFromFile();
 
 	if (hr == S_OK)
 	{
 		EDUMFADebug("Offline data loaded successfully!");
 
-		// Check for expired items and remove them on startup
-		if (deleteDays > 0)
+		if (_deleteAfterDays > 0)
 		{
-			Prune(deleteDays);
+			Prune();
 		}
 	}
 	else if (hr == ERROR_FILE_NOT_FOUND)
@@ -175,9 +174,7 @@ HRESULT OfflineHandler::AddOfflineData(const OfflineData& data)
 {
 	OfflineData dataToAdd = data;
 
-	// Set initial expiration for new data
-	// (Unless it was loaded from file, in which case expiration is already set.
-	// We can check if data.expiration is 0, but for fresh enrollments it is 0).
+	// Every refill extends the expiration
 	if (dataToAdd.expiration == 0)
 	{
 		dataToAdd.expiration = CalculateNewExpiration();
@@ -235,52 +232,30 @@ std::vector<std::pair<std::string, size_t>> OfflineHandler::GetTokenInfo(const s
 	return ret;
 }
 
-void OfflineHandler::Prune(int days)
+void OfflineHandler::Prune()
 {
-	// 0 = Feature disabled, or invalid negative days
-	if (days <= 0) return;
-	// Cap the maximum days to a reasonable value to prevent potential overflow issues
-	if (days > 3650) days = 3650;
-
 	// Check if the system clock is valid before proceeding (not reset to 1970-01-01)
-	time_t now = time(nullptr);
+	const time_t now = time(nullptr);
 	if (now <= 0)
 	{
 		EDUMFADebug("Prune: System clock appears corrupted (time <= 0). Aborting cleanup.");
 		return;
 	}
 
-	EDUMFADebug("Running offline credential cleanup. Purge threshold: " + to_string(days) + " days.");
-
-	size_t initialSize = _dataSets.size();
+	const size_t initialSize = _dataSets.size();
 
 	_dataSets.erase(
 		std::remove_if(
 			_dataSets.begin(), _dataSets.end(),
-			[days, now](const OfflineData& item) {
-				// --- FIX: Ignore legacy items (== 0) AND corrupted negative timestamps (< 0) ---
-				if (item.expiration <= 0) return false;
+			[now](const OfflineData& item) {
+				// Ignore items without expiration and corrupted negative timestamps
+				if (item.expiration <= 0 || now <= item.expiration) return false;
 
-				// Expiration is the timestamp WHEN it expired.
-				// We want to delete if it has BEEN expired for more than the given days.
-				double secondsPastExpiration = difftime(now, item.expiration);
-
-				// --- FIX: Use double literal 86400.0 to guarantee floating point arithmetic ---
-				double secondsAllowed = static_cast<double>(days) * 86400.0;
-
-				// Ensure the expiration is actually in the past
-				if (secondsPastExpiration > 0 && secondsPastExpiration > secondsAllowed)
-				{
-					EDUMFADebug(
-						"Removing stale credential " + item.serial + " (Expired "
-						+ to_string((int)(secondsPastExpiration / 86400.0)) + " days ago)");
-					return true;
-				}
-				return false;
+				EDUMFADebug("Removing offline data of token " + item.serial + ", it was not refilled in time");
+				return true;
 			}),
 		_dataSets.end());
 
-	// Only save if we actually deleted something
 	if (_dataSets.size() < initialSize)
 	{
 		EDUMFADebug("Removed " + to_string(initialSize - _dataSets.size()) + " stale credentials.");

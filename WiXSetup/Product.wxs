@@ -221,9 +221,6 @@
 		<Property Id="TRUSTED_RPIDS">
 			<RegistrySearch Id="SearchTrustedRpids" Root="HKLM" Key="SOFTWARE\eduMFA\credentials-provider" Name="trusted_rpids" Win64="$(var.Win64)" Type="raw" />
 		</Property>
-		<Property Id="OFFLINE_EXPIRATION_DAYS" Value="0" Secure="yes">
-			<RegistrySearch Id="SearchOfflineExpirationDays" Root="HKLM" Key="SOFTWARE\eduMFA\credentials-provider" Name="offline_expiration_days" Win64="$(var.Win64)" Type="raw" />
-		</Property>
 		<Property Id="OFFLINE_DELETE_AFTER_DAYS" Value="0" Secure="yes">
 			<RegistrySearch Id="SearchOfflineDeleteAfterDays" Root="HKLM" Key="SOFTWARE\eduMFA\credentials-provider" Name="offline_delete_after_days" Win64="$(var.Win64)" Type="raw" />
 		</Property>
@@ -333,7 +330,6 @@
 						<RegistryValue Name="offline_try_window" Type="string" Value="[OFFLINE_TRY_WINDOW]" />
 						<RegistryValue Name="offline_threshold" Type="string" Value="[OFFLINE_THRESHOLD]" />
 						<RegistryValue Name="offline_show_info" Type="string" Value="[OFFLINE_SHOW_INFO]" />
-						<RegistryValue Name="offline_expiration_days" Type="string" Value="[OFFLINE_EXPIRATION_DAYS]" />
 						<RegistryValue Name="offline_delete_after_days" Type="string" Value="[OFFLINE_DELETE_AFTER_DAYS]" />
 						<RegistryValue Name="header_accept_language" Type="string" Value="[HEADER_ACCEPT_LANGUAGE]" />
 						<RegistryValue Name="user_agent_hide_computer_name" Type="string" Value="" />

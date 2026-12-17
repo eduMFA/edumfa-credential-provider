@@ -46,7 +46,6 @@ struct EduMFAConfig
 
 	std::wstring offlineFilePath = L"C:\\offlineFile.json";
 	int offlineTryWindow = 10;
-	int offlineExpirationDays = 0;
 	int offlineDeleteAfterDays = 0;
 
 	// optionals
